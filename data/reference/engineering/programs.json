@@ -4,65 +4,14 @@
     "name": "Computer Science and Engineering",
     "aliases": [
       "B.Tech.(Computer Scienceand",
-      "B.Techin CSE(AIand ML)",
-      "B.TechinCSE(AIand ML)",
       "CSE",
-      "Computer Engineering",
       "Computer Sc. and Engg.",
       "Computer Science",
       "Computer Science & Engineering",
       "Computer Science (4 Years, Bachelor of Technology)",
       "Computer Science Engineering",
-      "Computer Science Engineering (Artificial Intelligence)",
-      "Computer Science Engineering (Artificiallntelligenceand Machine Learning)",
-      "Computer Science Engineering (Data Science and Analytics)",
-      "Computer Science Engineering (Data Science)",
-      "Computer Science Engineering (Human Computerlnteraction and Gaming Technology)",
-      "Computer Science Engineering(Artificial Intelligence)",
-      "Computer Science Engineering(Artificial lntelligence and Machine Learning)",
-      "Computer Science Engineering(Artificial lntelligenceand Machine Learning)",
-      "Computer Science Engineering(Data",
-      "Computer Science Engineering(Data Science and Analytics)",
-      "Computer Science Engineering(Data Science)",
-      "Computer Science Engineering(Human Computerlnteraction and Gaming",
-      "Computer Science Engineering(Human Computerlnteractionand Gaming Technology)",
       "Computer Science and Engg",
-      "Computer Scienceand Engineering(Cyber",
-      "Computer Scienceand Engineering(Cyber Physical System)",
-      "Computer Scienceand Engineering(Data",
-      "Computer Scienceand Engineering(Internet of Things,Cyber Securityincluding Block Chain",
-      "Computer Scienceand Engineeringwith Majorin Artificial",
-      "Computer Scienceand Engineeringwith Specializationin Cyber Security",
-      "Computer Scienceand Engineeringwith Specializationin Data",
-      "Computer Scienceand Engineeringwith Specializationin Data Science",
-      "Computer Scienceand Engineeringwith minorin AIand ML",
-      "Computer Scienceand Engineeringwith specializationin Cyber Security",
-      "Computer Scienceand Engineeringwith specializationin Quantum",
-      "ComputerEngineering",
-      "ComputerScience Engineering(Artificial Intelligence)",
-      "ComputerScience Engineering(Artificial lntelligenceand MachineLearning)",
-      "ComputerScience Engineering(Artificial lntelligenceandMachine Learning)",
-      "ComputerScience Engineering(Data",
-      "ComputerScience Engineering(Data Science)",
-      "ComputerScience Engineering(Data ScienceandAnalytics)",
-      "ComputerScience Engineering(Human Computerlnteraction andGaming",
-      "ComputerScience Engineering(Human Computerlnteractionand GamingTechnology)",
-      "ComputerScienceEngineering (ArtificialIntelligence)",
-      "ComputerScienceEngineering (Artificiallntelligenceand MachineLearning)",
-      "ComputerScienceEngineering (DataScience)",
-      "ComputerScienceEngineering (DataScienceandAnalytics)",
-      "ComputerScienceEngineering (HumanComputerlnteraction andGamingTechnology)",
-      "ComputerScienceand Engineering(Cyber",
-      "ComputerScienceand Engineering(Cyber PhysicalSystem)",
-      "ComputerScienceand Engineering(Data",
-      "ComputerScienceand Engineering(Internet ofThings,Cyber Securityincluding BlockChain",
-      "ComputerScienceand Engineeringwith MajorinArtificial",
-      "ComputerScienceand Engineeringwith SpecializationinCyber Security",
-      "ComputerScienceand Engineeringwith SpecializationinData",
-      "ComputerScienceand Engineeringwith SpecializationinData Science",
-      "ComputerScienceand Engineeringwith minorinAIandML",
-      "ComputerScienceand Engineeringwith specializationin Quantum",
-      "ComputerScienceand Engineeringwith specializationinCyber Security",
+      "Computer Science and Engineering",
       "Integrated B.Tech.-M. Techin Computer Science& Engineering",
       "IntegratedB.Tech.-M. TechinComputerScience& Engineering"
     ],
@@ -166,11 +115,7 @@
       "MechanicalEngineering withSpecializationin Manufacturingand IndustrialEngineering",
       "MechanicalEngineering withspecializationinDesign andManufacturing",
       "MechanicalEngineeringwith SpecializationinManufacturing andIndustrialEngineering",
-      "MechanicalEngineeringwith specializationinDesignand Manufacturing",
-      "Mechatronics Engineering",
-      "Mechatronicsand Automation",
-      "Mechatronicsand Automation Engineering",
-      "Mechatronicsand AutomationEngineering"
+      "MechanicalEngineeringwith specializationinDesignand Manufacturing"
     ],
     "degree": "B.Tech",
     "duration_years": 4
@@ -349,9 +294,7 @@
       "IT",
       "Information",
       "Information Technology (4 Years, Bachelor of Technology)",
-      "Information Technology (5 Years, Bachelor and Master of Technology (Dual Degree))",
-      "Information Technology- Business Informatics",
-      "InformationTechnology- BusinessInformatics"
+      "Information Technology (5 Years, Bachelor and Master of Technology (Dual Degree))"
     ],
     "degree": "B.Tech",
     "duration_years": 4
@@ -1006,7 +949,12 @@
       "B.Tech in CSE (AI and ML)",
       "B.Tech in CSE (AI and ML) (4 Years, Bachelor of Technology)",
       "Computer Science Engineering (Artificial lntelligence and Machine Learning)",
-      "Computer Science Engineering (Artificial lntelligence and Machine Learning) (4 Years, Bachelor of Technology)"
+      "Computer Science Engineering (Artificial lntelligence and Machine Learning) (4 Years, Bachelor of Technology)",
+      "Computer Science Engineering (Artificiallntelligenceand Machine Learning)",
+      "Computer Science Engineering(Artificial lntelligence and Machine Learning)",
+      "Computer Science Engineering(Artificial lntelligenceand Machine Learning)",
+      "B.Techin CSE(AIand ML)",
+      "B.TechinCSE(AIand ML)"
     ],
     "degree": "B.Tech",
     "duration_years": 4
@@ -1111,7 +1059,13 @@
   {
     "id": "cse-data-science-analytics",
     "name": "CSE (Data Science & Analytics)",
-    "aliases": ["CSE(Data Science& Analytics)", "CSE(DataScience& Analytics)"],
+    "aliases": [
+      "CSE(Data Science& Analytics)",
+      "CSE(DataScience& Analytics)",
+      "Computer Science Engineering (Data Science and Analytics)",
+      "Computer Science Engineering(Data Science and Analytics)",
+      "ComputerScienceEngineering (DataScienceandAnalytics)"
+    ],
     "degree": "B.Tech",
     "duration_years": 4
   },
@@ -1137,7 +1091,10 @@
     "name": "Computer Science and Engineering (Data Science)",
     "aliases": [
       "Computer Scienceand Engineering(Data Science)",
-      "ComputerScienceand Engineering(Data Science)"
+      "ComputerScienceand Engineering(Data Science)",
+      "Computer Science Engineering (Data Science)",
+      "Computer Science Engineering(Data Science)",
+      "ComputerScienceEngineering (DataScience)"
     ],
     "degree": "B.Tech",
     "duration_years": 4
@@ -1195,7 +1152,12 @@
   {
     "id": "information-technology-business",
     "name": "Information Technology-Business",
-    "aliases": ["Information Technology-Business"],
+    "aliases": [
+      "Information Technology-Business",
+      "Information Technology-Business Informatics",
+      "Information Technology- Business Informatics",
+      "InformationTechnology- BusinessInformatics"
+    ],
     "degree": "B.Tech",
     "duration_years": 4
   },
@@ -1866,7 +1828,10 @@
     "name": "Computer Science and Engineering (Artificial Intelligence)",
     "aliases": [
       "Computer Science and Engineering (Artificial Intelligence)",
-      "Computer Science and Engineering (Artificial Intelligence) (4 Years, Bachelor of Technology)"
+      "Computer Science and Engineering (Artificial Intelligence) (4 Years, Bachelor of Technology)",
+      "Computer Science Engineering (Artificial Intelligence)",
+      "Computer Science Engineering(Artificial Intelligence)",
+      "ComputerScienceEngineering (ArtificialIntelligence)"
     ],
     "degree": "B.Tech",
     "duration_years": 4
@@ -2407,6 +2372,28 @@
       "Mechanics and Computing",
       "Mechanics and Computing (4 Years, Bachelor of Technology)"
     ],
+    "degree": "B.Tech",
+    "duration_years": 4
+  },
+  {
+    "id": "mechatronics-engineering",
+    "name": "Mechatronics Engineering",
+    "aliases": [
+      "Mechatronics Engineering",
+      "Mechatronics",
+      "Mechatronics and Automation",
+      "Mechatronics and Automation Engineering",
+      "Mechatronicsand Automation",
+      "Mechatronicsand Automation Engineering",
+      "Mechatronicsand AutomationEngineering"
+    ],
+    "degree": "B.Tech",
+    "duration_years": 4
+  },
+  {
+    "id": "computer-engineering",
+    "name": "Computer Engineering",
+    "aliases": ["Computer Engineering", "ComputerEngineering"],
     "degree": "B.Tech",
     "duration_years": 4
   }
