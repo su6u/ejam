@@ -26,8 +26,8 @@ export const EXAM_LOGOS = {
     fallback: "/exams/mht_cet.webp",
   },
   bitsat: {
-    webp: "/exams/bitsat.webp",
-    fallback: "/exams/bitsat.webp",
+    webp: "/exams/bitsat-72.webp",
+    fallback: "/exams/bitsat-72.webp",
   },
 } as const satisfies Record<string, StaticImageSource>;
 
@@ -39,7 +39,7 @@ export const PREDICTOR_ILLUSTRATIONS = {
       blurDataURL:
         "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAABwAABwAAQUxQSD0AAAABYBPZtpPzswMEUCEEa3Q5eshggR4JCKHLIiIiQWqF4GdB4hfrEaJJruuK0ETn3gUYiqsFhBdvU+BAA1YAAFZQOCBMAAAA0AEAnQEqCAAIAAOAWiWQAnQA9B0QNgAA/uiGNnCRtbwKhfX1+o1nhlPyiUSLmYR8ycEkmF+NOnPXgWn5VINnee9NuCojRAa98tQAAA==",
     },
-    webm: "/media/empty.webm",
+    webm: "/media/empty-864.webm",
   },
   error: {
     poster: {
@@ -48,7 +48,7 @@ export const PREDICTOR_ILLUSTRATIONS = {
       blurDataURL:
         "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAABwAABwAAQUxQSD8AAAABYFJr25Pn+0eDX7MakIRUyL0cDrUy4KlAEdwOEREJymiEnwVFVK1HgiG7rqvHkJ77FGMprh4QN2yjpwQDaAAAVlA4IEoAAACQAQCdASoIAAgAA4BaJQAAXOsnYgAA/uiGNnCRtcMus0nuSUmbt/8sY8S3QACl8mdGZHqhd2RWv7QC2URIDTX74eIDp8tTxAAAAA==",
     },
-    webm: "/media/404.webm",
+    webm: "/media/404-864.webm",
   },
 } as const satisfies Record<string, LoopIllustrationSource>;
 

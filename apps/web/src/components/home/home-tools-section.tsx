@@ -4,12 +4,12 @@ import { ToolCardGrid, type ToolCardItem } from "@/components/ui/tools-card";
 import { homeCardPillClass } from "@/lib/pressable";
 import { cn } from "@/lib/utils";
 
-const HOME_TOOL_CARDS: ToolCardItem[] = [
+export const HOME_TOOL_CARDS: ToolCardItem[] = [
   {
     name: "College Predictor",
     breadcrumb: "engineering / tools",
     href: "/college-predictor",
-    img: "/media/predict.webp",
+    img: "/media/predict-card.webp",
     imgClassName: "scale-[0.91]",
     mobileImgClassName: "scale-[0.91]",
     cardClassName:
@@ -22,7 +22,7 @@ const HOME_TOOL_CARDS: ToolCardItem[] = [
   {
     name: "Scholarship Finder",
     breadcrumb: "generic / tools",
-    img: "/media/hat.png",
+    img: "/media/hat.webp",
     imgClassName:
       "translate-x-1.5 -translate-y-1.5 sm:translate-x-2 sm:-translate-y-2",
     cardClassName:

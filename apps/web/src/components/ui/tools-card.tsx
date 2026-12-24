@@ -109,6 +109,7 @@ function ToolCard({
                       alt=""
                       width={item.imgWidth ?? 200}
                       height={140}
+                      decoding="async"
                       className={cn(
                         "block h-auto w-[75%] max-w-[6.5rem] object-contain object-bottom sm:max-w-[7.25rem]",
                         item.imgClassName,
@@ -124,6 +125,7 @@ function ToolCard({
                       alt=""
                       width={item.imgWidth ?? 200}
                       height={140}
+                      decoding="async"
                       className={cn(
                         "block h-[4rem] w-auto max-w-[4.25rem] object-contain object-bottom object-left",
                         item.mobileImgClassName,
@@ -204,6 +206,7 @@ function ToolCard({
                 alt=""
                 width={item.imgWidth ?? 200}
                 height={200}
+                decoding="async"
                 className={cn(
                   "hidden h-auto outline outline-1 -outline-offset-1 outline-white/10 dark:block",
                   item.imgClassName,
@@ -216,6 +219,7 @@ function ToolCard({
                 alt=""
                 width={item.imgWidth ?? 200}
                 height={200}
+                decoding="async"
                 className={cn(
                   "h-auto outline outline-1 -outline-offset-1 outline-black/10 dark:hidden",
                   item.imgClassName,
