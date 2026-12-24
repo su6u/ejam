@@ -9,17 +9,136 @@
 import { describe, expect, it } from "vitest";
 import {
   type CollegePredictorIndexRow,
+  centeredSkewedStudentT4CDF,
   classifyBand,
   computeAverageRoundProbability,
   computeProbability,
   computeRoundProbs,
+  DEFAULT_SKEWNESS_GAMMA,
   DELULU_BAND_MIN_PROBABILITY,
+  evaluateSafetyCushion,
   normalCDF,
   type ProgramPrediction,
   predictPrograms,
+  skewedStudentT4CDF,
   sortByChance,
   sortByClosingRank,
+  studentT4CDF,
 } from "../college-predictor/engine";
+
+describe("studentT4CDF", () => {
+  it("returns 0.5 at z=0", () => {
+    expect(studentT4CDF(0)).toBeCloseTo(0.5, 8);
+  });
+
+  it("satisfies F(z) + F(-z) = 1 (exact symmetry)", () => {
+    for (const z of [0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0]) {
+      expect(studentT4CDF(z) + studentT4CDF(-z)).toBeCloseTo(1, 10);
+    }
+  });
+
+  it("is monotonically increasing", () => {
+    const zs = [-4, -2, -1, -0.5, 0, 0.5, 1, 2, 4];
+    for (let i = 0; i < zs.length - 1; i++) {
+      const cur = zs[i];
+      const nxt = zs[i + 1];
+      if (cur !== undefined && nxt !== undefined) {
+        expect(studentT4CDF(cur)).toBeLessThan(studentT4CDF(nxt));
+      }
+    }
+  });
+
+  it("matches analytical standardized t4 values", () => {
+    // at z=1: F(1) = 20/27, at z=-1: F(-1) = 7/27
+    expect(studentT4CDF(1)).toBeCloseTo(20 / 27, 8);
+    expect(studentT4CDF(-1)).toBeCloseTo(7 / 27, 8);
+  });
+
+  it("bounds output strictly within [0, 1]", () => {
+    expect(studentT4CDF(-100)).toBeGreaterThanOrEqual(0);
+    expect(studentT4CDF(100)).toBeLessThanOrEqual(1);
+    expect(studentT4CDF(10)).toBeGreaterThan(0.99);
+    expect(studentT4CDF(-10)).toBeLessThan(0.01);
+  });
+});
+
+describe("skewedStudentT4CDF", () => {
+  it("degenerates to symmetric studentT4CDF when gamma = 1.0", () => {
+    for (const z of [-3, -1.5, 0, 1.5, 3]) {
+      expect(skewedStudentT4CDF(z, 1.0)).toBeCloseTo(studentT4CDF(z), 10);
+    }
+  });
+
+  it("satisfies origin identity: F(0; gamma) = 1 / (1 + gamma^2)", () => {
+    const gamma = DEFAULT_SKEWNESS_GAMMA;
+    const expectedOrigin = 1 / (1 + gamma * gamma);
+    expect(skewedStudentT4CDF(0, gamma)).toBeCloseTo(expectedOrigin, 10);
+  });
+
+  it("is strictly monotonic for arbitrary z values", () => {
+    const gamma = DEFAULT_SKEWNESS_GAMMA;
+    const zs = [-5, -2, -0.5, 0, 0.5, 2, 5];
+    for (let i = 0; i < zs.length - 1; i++) {
+      expect(skewedStudentT4CDF(zs[i], gamma)).toBeLessThan(
+        skewedStudentT4CDF(zs[i + 1], gamma),
+      );
+    }
+  });
+
+  it("bounds output strictly within [0, 1]", () => {
+    const gamma = DEFAULT_SKEWNESS_GAMMA;
+    expect(skewedStudentT4CDF(-100, gamma)).toBeGreaterThanOrEqual(0);
+    expect(skewedStudentT4CDF(100, gamma)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("centeredSkewedStudentT4CDF", () => {
+  it("satisfies the median calibration invariant: F_centered(0) = 0.50", () => {
+    expect(centeredSkewedStudentT4CDF(0, DEFAULT_SKEWNESS_GAMMA)).toBeCloseTo(
+      0.5,
+      4,
+    );
+  });
+
+  it("matches studentT4CDF when gamma = 1.0", () => {
+    for (const z of [-2, 0, 2]) {
+      expect(centeredSkewedStudentT4CDF(z, 1.0)).toBeCloseTo(
+        studentT4CDF(z),
+        10,
+      );
+    }
+  });
+});
+
+describe("evaluateSafetyCushion", () => {
+  it("identifies when candidate lacks adequate safety cushion (< 3 safe choices)", () => {
+    const choices = [
+      { cumulative_probability: 0.95 },
+      { cumulative_probability: 0.4 },
+      { cumulative_probability: 0.1 },
+    ];
+    const result = evaluateSafetyCushion(choices, 0.85);
+    expect(result.safeChoiceCount).toBe(1);
+    expect(result.hasAdequateCushion).toBe(false);
+    expect(result.recommendedCushionCount).toBe(2);
+    expect(result.zeroSeatRisk).toBeCloseTo(0.05, 4);
+  });
+
+  it("confirms k >= 3 safe choices reduces zero seat risk to < 0.1%", () => {
+    const choices = [
+      { cumulative_probability: 0.95 },
+      { cumulative_probability: 0.92 },
+      { cumulative_probability: 0.9 },
+      { cumulative_probability: 0.3 },
+    ];
+    const result = evaluateSafetyCushion(choices, 0.85);
+    expect(result.safeChoiceCount).toBe(3);
+    expect(result.hasAdequateCushion).toBe(true);
+    expect(result.recommendedCushionCount).toBe(0);
+    // joint risk = 0.05 * 0.08 * 0.10 = 0.0004
+    expect(result.zeroSeatRisk).toBeLessThan(0.001);
+  });
+});
 
 describe("normalCDF", () => {
   it("returns 0.5 at x=0", () => {

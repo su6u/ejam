@@ -38,18 +38,24 @@ export type {
   CollegePredictorIndexRow,
   ProbabilityBand,
   ProgramPrediction,
+  SafetyCushionAnalysis,
 } from "./engine";
 export {
   applyCollegePredictorFilters,
+  centeredSkewedStudentT4CDF,
   classifyBand,
   computeProbability,
   DEFAULT_PROBABILITY_DISPLAY_THRESHOLD,
+  DEFAULT_SKEWNESS_GAMMA,
   DELULU_BAND_MIN_PROBABILITY,
+  evaluateSafetyCushion,
   groupProgramsByBand,
   normalCDF,
   predictPrograms,
+  skewedStudentT4CDF,
   sortByChance,
   sortByClosingRank,
+  studentT4CDF,
 } from "./engine";
 export {
   _resetPredictorIndexCache,

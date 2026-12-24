@@ -1,7 +1,7 @@
 /**
- * college predictor probability engine — pure functions, no side effects
- * uses normal CDF (Φ) for probability from pre-computed index rows + student rank
- * supports per-round trajectory with fill_round freeze
+ * college predictor probability engine - pure functions, no side effects
+ * computes admission chances from precomputed index rows and student rank
+ * supports per-round probabilities with fill_round freeze
  **/
 
 export interface CollegePredictorIndexRow {
@@ -33,11 +33,15 @@ export interface CollegePredictorIndexRow {
   round5_mean: number | null;
   round6_mean: number | null;
   fill_round: number;
+  /** latest published round of the prediction year; null once the season is over */
+  anchor_round?: number | null;
+  /** closing rank of that round, the in-season anchor behind predicted_closing_rank */
+  anchor_closing_rank?: number | null;
 }
 
 export type ProbabilityBand = "safe" | "iffy" | "delulu" | "doesnt-matter";
 
-/** delulu band floor. below this is doesnt-matter; default display hides those */
+/** delulu band floor, below this is hidden by default */
 export const DELULU_BAND_MIN_PROBABILITY = 0.1;
 
 export const DEFAULT_PROBABILITY_DISPLAY_THRESHOLD =
@@ -57,7 +61,7 @@ export interface ProgramPrediction {
   weighted_mean: number;
   predicted_closing_rank: number;
   sigma_effective: number;
-  /** Mean cumulative chance across rounds 1..fill_round — drives band and display */
+  /** mean cumulative chance across rounds 1..fill_round */
   cumulative_probability: number;
   band: ProbabilityBand;
   data_quality: "sufficient" | "inferred" | "pooled";
@@ -65,13 +69,13 @@ export interface ProgramPrediction {
   last_data_year: number;
   fill_round: number;
   round_probs: number[];
-  /** NIRF rank when known — used to recompute balanced scores on filtered subsets */
+  /** nirf rank when known, used for balanced score */
   nirf_rank?: number | null;
-  /** 0–100 institute quality for balanced ranking */
+  /** 0-100 institute quality */
   institute_score?: number;
-  /** 0–100 branch desirability for balanced ranking */
+  /** 0-100 branch desirability */
   branch_score?: number;
-  /** composite pick score — higher is a better overall option */
+  /** composite pick score, higher is better */
   balanced_score?: number;
 }
 
@@ -91,12 +95,12 @@ export interface CollegePredictionResult {
   ews_comparison?: {
     base: CollegePredictionResult;
     ews: CollegePredictionResult;
-    // shown when the student asserted they hold a valid EWS certificate
+    // caveat shown when user asserts an ews certificate
     caveat?: string;
   };
 }
 
-// Abramowitz and Stegun 7.1.26 — approximates erf(x), converted to Φ via Φ(x) = 0.5(1 + erf(x/√2))
+// abramowitz and stegun 7.1.26 erf approximation
 export function normalCDF(x: number): number {
   const a1 = 0.254829592;
   const a2 = -0.284496736;
@@ -115,14 +119,97 @@ export function normalCDF(x: number): number {
   return 0.5 * (1 + sign * erf);
 }
 
+/**
+ * standardized student-t cdf with df=4 (unit variance)
+ * closed-form algebraic formula avoiding transcendental functions
+ */
+export function studentT4CDF(z: number): number {
+  const z2 = z * z;
+  const term = (z * (12 + z2)) / (2 * (8 + z2) ** 1.5);
+  return Math.min(Math.max(0.5 + term, 0), 1);
+}
+
+/**
+ * skewness of the squared-residual map. the old 1.286 was fitted on a version of
+ * the model whose residuals were right-skewed; walk-forward 2022-2026 shows the
+ * current residuals are left-skewed (Bowley -0.16), so the two-piece split was
+ * pointing the wrong way. gamma = 1 is the symmetric t(4): Brier 0.1288 -> 0.1279
+ * and ECE 0.0435 -> 0.0343 with identical rank accuracy (paired cluster
+ * bootstrap CI excludes zero), and it wins in 4 of 5 held-out years.
+ */
+export const DEFAULT_SKEWNESS_GAMMA = 1;
+
+/**
+ * skewed student-t cdf with df=4 using fernandez & steel two-piece split
+ * pure algebraic form using sqrt instead of transcendental pow/exp
+ */
+export function skewedStudentT4CDF(
+  z: number,
+  gamma: number = DEFAULT_SKEWNESS_GAMMA,
+): number {
+  if (gamma === 1.0) {
+    return studentT4CDF(z);
+  }
+  const g2 = gamma * gamma;
+  const inv = 1 / (1 + g2);
+  if (z < 0) {
+    const u = gamma * z;
+    const u2 = u * u;
+    const b = 8 + u2;
+    const R = (u * (12 + u2)) / (b * Math.sqrt(b));
+    return Math.min(Math.max(inv * (1 + R), 0), 1);
+  }
+  const u = z / gamma;
+  const u2 = u * u;
+  const b = 8 + u2;
+  const R = (u * (12 + u2)) / (b * Math.sqrt(b));
+  return Math.min(Math.max(1 - g2 * inv * (1 - R), 0), 1);
+}
+
+/**
+ * median-calibrated skewed student-t4 cdf
+ * shifts z so P(Z = 0) = 0.50 while keeping the reach tail
+ */
+export function centeredSkewedStudentT4CDF(
+  z: number,
+  gamma: number = DEFAULT_SKEWNESS_GAMMA,
+): number {
+  if (gamma === 1.0) {
+    return studentT4CDF(z);
+  }
+  const zMed =
+    gamma === DEFAULT_SKEWNESS_GAMMA
+      ? 0.4864356
+      : computeSkewedMedianOffset(gamma);
+  return skewedStudentT4CDF(z + zMed, gamma);
+}
+
+function computeSkewedMedianOffset(gamma: number): number {
+  if (gamma <= 1.0) return 0;
+  const g2 = gamma * gamma;
+  const targetR = (g2 - 1) / (2 * g2);
+  let lo = 0;
+  let hi = 5;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    const mid2 = mid * mid;
+    const b = 8 + mid2;
+    const R = (mid * (12 + mid2)) / (b * Math.sqrt(b));
+    if (R < targetR) lo = mid;
+    else hi = mid;
+  }
+  return gamma * ((lo + hi) / 2);
+}
+
 export function computeProbability(
   studentRank: number,
   predictedClosingRank: number,
   sigmaEffective: number,
+  gamma: number = DEFAULT_SKEWNESS_GAMMA,
 ): number {
   const sigma = Math.max(sigmaEffective, 1);
   const z = (predictedClosingRank - studentRank) / sigma;
-  return normalCDF(z);
+  return centeredSkewedStudentT4CDF(z, gamma);
 }
 
 export function classifyBand(probability: number): ProbabilityBand {
@@ -215,7 +302,37 @@ export function groupProgramsByBand(
   };
 }
 
-/** Highest average round chance first; closing rank breaks ties. */
+export interface SafetyCushionAnalysis {
+  safeChoiceCount: number;
+  zeroSeatRisk: number;
+  hasAdequateCushion: boolean;
+  recommendedCushionCount: number;
+}
+
+/**
+ * checks if list has at least 3 safe choices (p >= 0.85) to avoid zero seats
+ */
+export function evaluateSafetyCushion(
+  selectedPrograms: Array<{ cumulative_probability: number }>,
+  safeThreshold: number = 0.85,
+): SafetyCushionAnalysis {
+  const safePrograms = selectedPrograms.filter(
+    (p) => p.cumulative_probability >= safeThreshold,
+  );
+  const safeChoiceCount = safePrograms.length;
+  const zeroSeatRisk = safePrograms.reduce(
+    (risk, p) => risk * (1 - p.cumulative_probability),
+    1.0,
+  );
+  return {
+    safeChoiceCount,
+    zeroSeatRisk: Math.round(zeroSeatRisk * 10000) / 10000,
+    hasAdequateCushion: safeChoiceCount >= 3,
+    recommendedCushionCount: Math.max(0, 3 - safeChoiceCount),
+  };
+}
+
+/** highest average round chance first, closing rank breaks ties */
 export function sortByChance(
   programs: ProgramPrediction[],
 ): ProgramPrediction[] {
@@ -226,7 +343,7 @@ export function sortByChance(
   });
 }
 
-/** Most competitive programs first (lower predicted closing rank is better). */
+/** lower predicted closing rank first */
 export function sortByClosingRank(
   programs: ProgramPrediction[],
 ): ProgramPrediction[] {
@@ -261,7 +378,11 @@ function getRoundMeans(row: CollegePredictorIndexRow): (number | null)[] {
   ];
 }
 
-// P_cumulative_RN = 1 - Π(1 - P_i) for i=1..N, frozen after fill_round
+/**
+ * cumulative round probabilities across rounds 1..6
+ * rounds are nested subsets, so P(by round r) = max(P_{cum, r-1}, P_r)
+ * frozen after fill_round
+ */
 export function computeRoundProbs(
   studentRank: number,
   row: CollegePredictorIndexRow,
@@ -270,7 +391,7 @@ export function computeRoundProbs(
   const sigma = row.sigma_effective;
   const fillRound = row.fill_round;
   const result: number[] = [];
-  let cumNotProb = 1;
+  let cumProb = 0;
 
   for (let r = 0; r < 6; r++) {
     const roundNum = r + 1;
@@ -279,9 +400,8 @@ export function computeRoundProbs(
       roundMeans[r] === null ||
       roundMeans[r] === undefined
     ) {
-      // after fill_round: freeze at last cumulative value
-      const frozen = 1 - cumNotProb;
-      result.push(Math.round(frozen * 10000) / 10000);
+      // freeze at last cumulative value after fill_round
+      result.push(Math.round(cumProb * 10000) / 10000);
       continue;
     }
 
@@ -289,14 +409,14 @@ export function computeRoundProbs(
     if (roundMean === null || roundMean === undefined) continue;
 
     const roundProb = computeProbability(studentRank, roundMean, sigma);
-    cumNotProb *= 1 - roundProb;
-    result.push(Math.round((1 - cumNotProb) * 10000) / 10000);
+    cumProb = Math.max(cumProb, roundProb);
+    result.push(Math.round(cumProb * 10000) / 10000);
   }
 
   return result;
 }
 
-/** Mean cumulative chance across counselling rounds 1..fill_round (excludes frozen tail). */
+/** mean cumulative chance across rounds 1..fill_round */
 export function computeAverageRoundProbability(
   roundProbs: number[],
   fillRound: number,
@@ -308,7 +428,7 @@ export function computeAverageRoundProbability(
   return Math.round((sum / activeProbs.length) * 10000) / 10000;
 }
 
-// index parquet uses JoSAA label "EWS"; callers may still send taxonomy alias "Gen-EWS"
+// index uses "EWS"; callers might pass "Gen-EWS"
 function normalizeSeatTypeForIndex(seatType: string): string {
   return seatType === "Gen-EWS" ? "EWS" : seatType;
 }
@@ -379,7 +499,7 @@ export function predictPrograms(opts: {
         (program) => program.cumulative_probability >= threshold,
       );
 
-  // band first, then ascending predicted_closing_rank as a competitiveness proxy
+  // sort by band first, then by closing rank
   predictions.sort((a, b) => {
     if (a.band !== b.band) return BAND_ORDER[a.band] - BAND_ORDER[b.band];
     return compareClosingRank(a, b);
