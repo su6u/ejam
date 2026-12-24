@@ -91,6 +91,18 @@ function getSearchText(row: PredictorDisplayProgram): string {
   return text;
 }
 
+/** Tokenizing is the per-keystroke cost, so split each row's text exactly once. */
+const searchWordsCache = new WeakMap<PredictorDisplayProgram, string[]>();
+
+function getSearchWords(row: PredictorDisplayProgram, text: string): string[] {
+  let words = searchWordsCache.get(row);
+  if (!words) {
+    words = text.split(/\s+/);
+    searchWordsCache.set(row, words);
+  }
+  return words;
+}
+
 function levenshtein(a: string, b: string): number {
   if (a.length === 0) return b.length;
   if (b.length === 0) return a.length;
@@ -112,8 +124,17 @@ function levenshtein(a: string, b: string): number {
   return matrix[b.length][a.length];
 }
 
-function tokenMatchesText(token: string, text: string): boolean {
-  const words = text.split(/\s+/);
+function tokenMatchesText(
+  token: string,
+  text: string,
+  words: string[],
+): boolean {
+  // Short tokens never take the fuzzy path, so decide once instead of per word.
+  const fuzzy = token.length > 3;
+
+  // A plain substring hit is a disjunct of the word loop below, so testing it
+  // first returns the same answer while skipping Levenshtein for the common case.
+  if (fuzzy && text.includes(token)) return true;
 
   for (const word of words) {
     // Exact or prefix match (great for injected aliases like "cs" or "cse")
@@ -121,18 +142,13 @@ function tokenMatchesText(token: string, text: string): boolean {
 
     // For short tokens, exact/prefix match is enough.
     // We don't want "cs" to fuzzy match "ce" or "cse" to fuzzy match "ce" etc.
-    if (token.length <= 3) continue;
+    if (!fuzzy) continue;
 
     // Levenshtein fuzzy match for longer words to handle typos
     const dist = levenshtein(token, word);
     const maxDist = token.length <= 5 ? 1 : 2;
     if (dist <= maxDist) return true;
   }
-
-  // For tokens > 3, we can also check if it's a substring of the full text
-  // e.g., token "tech" in "technology" is covered by word.startsWith,
-  // but what about "nology"? If token is > 3, text.includes is fine.
-  if (token.length > 3 && text.includes(token)) return true;
 
   return false;
 }
@@ -149,9 +165,11 @@ export function applyResultsSearch(
 
   return programs.filter((row) => {
     const text = getSearchText(row);
+    const words = getSearchWords(row, text);
     return tokens.every(
       (token) =>
-        tokenMatchesText(token, text) || bandMatchesToken(row.band, token),
+        tokenMatchesText(token, text, words) ||
+        bandMatchesToken(row.band, token),
     );
   });
 }

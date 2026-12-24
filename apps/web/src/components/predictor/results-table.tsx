@@ -5,7 +5,7 @@
 "use client";
 
 import type { PredictionProvenance } from "@ejam/data";
-import { useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import {
   resultsTableScrollClass,
   stickyGlassTableHeaderClass,
@@ -57,7 +57,7 @@ interface ResultsTableProps {
   warnings?: string[];
 }
 
-export function ResultsTable({
+export const ResultsTable = memo(function ResultsTable({
   rows,
   allRows,
   totalRows = allRows.length,
@@ -113,6 +113,7 @@ export function ResultsTable({
     ),
     [rows.length, allRows.length, totalRows, isFiltered, serverManaged],
   );
+  const handleLoadMore = useCallback(() => onLoadMore?.(), [onLoadMore]);
 
   return (
     <ResultsCardShell
@@ -166,7 +167,7 @@ export function ResultsTable({
           loadingMore={isFetchingNextPage}
           pageError={nextPageError}
           onSelect={onSelect}
-          onLoadMore={() => onLoadMore?.()}
+          onLoadMore={handleLoadMore}
         />
       ) : (
         <JeeResults rows={rows} selectedId={selectedId} onSelect={onSelect} />
@@ -182,7 +183,7 @@ export function ResultsTable({
       ) : null}
     </ResultsCardShell>
   );
-}
+});
 
 function JeeResults({
   rows,

@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { formatInteger } from "@/components/formatter";
 import { BandBadge } from "@/components/predictor/band-badge";
 import { InstituteTypeBadge } from "@/components/predictor/institute-type-badge";
@@ -7,7 +8,7 @@ import { RoundProbabilityBars } from "@/components/predictor/round-probability-b
 import type { PredictorDisplayProgram } from "@/lib/predictor-adapters";
 import { cn } from "@/lib/utils";
 
-export function ResultCard({
+export const ResultCard = memo(function ResultCard({
   row,
   selected,
   onSelect,
@@ -70,4 +71,4 @@ export function ResultCard({
       </div>
     </button>
   );
-}
+});
