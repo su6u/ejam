@@ -61,6 +61,13 @@
   --sheet-ease-close: cubic-bezier(0.23, 1, 0.32, 1);
   --sheet-backdrop-open-dur: 380ms;
   --sheet-backdrop-close-dur: 220ms;
+  /* dialog motion tokens */
+  --dialog-open-dur: 420ms;
+  --dialog-close-dur: 240ms;
+  --dialog-ease-open: cubic-bezier(0.32, 0.72, 0, 1);
+  --dialog-ease-close: cubic-bezier(0.23, 1, 0.32, 1);
+  --dialog-backdrop-open-dur: 400ms;
+  --dialog-backdrop-close-dur: 200ms;
 
   /* Motion tokens */
   --resize-dur: 300ms;
@@ -193,6 +200,7 @@
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono, ui-monospace, monospace);
   --font-serif-display: var(--font-serif-display);
   --font-instrument-sans: var(--font-instrument-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -374,6 +382,28 @@ input {
     .home-page .pressable:hover:not(:disabled):not([data-static]) {
       opacity: 0.85;
     }
+
+    .tools-page .pressable:hover:not(:disabled):not([data-static]) {
+      scale: 1.03;
+    }
+
+    .tools-page .tool-card-surface {
+      transition:
+        scale 150ms var(--ease-out),
+        box-shadow 150ms ease-out;
+    }
+
+    .tools-page .tool-card-surface:hover {
+      scale: 1.02;
+      box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28);
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+    .tools-page .pressable:hover:not(:disabled):not([data-static]),
+    .tools-page .tool-card-surface:hover {
+      scale: 1;
+    }
   }
 
   .pressable:active:not(:disabled) {
@@ -394,6 +424,90 @@ input {
 
     .pressable:active:not(:disabled) {
       scale: 1;
+    }
+  }
+
+  /* dialog popup and backdrop */
+  .dialog-overlay {
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  @supports not (backdrop-filter: blur(1px)) {
+    .dialog-overlay {
+      background: rgb(0 0 0 / 0.55);
+    }
+  }
+
+  .dialog-overlay::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgb(0 0 0 / 0.4);
+    opacity: 1;
+    transition: opacity var(--dialog-backdrop-open-dur) var(--dialog-ease-open);
+  }
+
+  .dialog-overlay[data-starting-style]::before,
+  .dialog-overlay[data-ending-style]::before {
+    opacity: 0;
+  }
+
+  .dialog-overlay[data-ending-style]::before {
+    transition-duration: var(--dialog-backdrop-close-dur);
+    transition-timing-function: var(--dialog-ease-close);
+  }
+
+  .dialog-popup {
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    scale: 1;
+    filter: blur(0);
+    opacity: 1;
+    backface-visibility: hidden;
+    transform-origin: center center;
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.1),
+      0 16px 48px rgb(0 0 0 / 0.35),
+      0 4px 16px rgb(0 0 0 / 0.2);
+    transition:
+      opacity var(--dialog-open-dur) var(--dialog-ease-open),
+      scale var(--dialog-open-dur) var(--dialog-ease-open),
+      translate var(--dialog-open-dur) var(--dialog-ease-open),
+      filter var(--dialog-open-dur) var(--dialog-ease-open);
+  }
+
+  /* enter */
+  .dialog-popup[data-starting-style] {
+    opacity: 0;
+    scale: 0.94;
+    translate: -50% calc(-50% + 14px);
+    filter: blur(6px);
+  }
+
+  /* exit */
+  .dialog-popup[data-ending-style] {
+    opacity: 0;
+    scale: 0.97;
+    translate: -50% calc(-50% + 8px);
+    filter: blur(3px);
+    transition-duration: var(--dialog-close-dur);
+    transition-timing-function: var(--dialog-ease-close);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dialog-overlay::before,
+    .dialog-popup {
+      transition-duration: 160ms;
+      transition-timing-function: ease;
+    }
+
+    .dialog-popup[data-starting-style],
+    .dialog-popup[data-ending-style] {
+      scale: 1;
+      translate: -50% -50%;
+      filter: blur(0);
     }
   }
 
