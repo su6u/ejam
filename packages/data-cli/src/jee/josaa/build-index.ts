@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 /**
- * builds the JoSAA college predictor index from cutoff parquets (jam-josaa-v3)
- * prediction_year from EJAM_PREDICTION_YEAR, pool shift from nta-pool-stats or EJAM_POOL_SHIFT_PCT
+ * builds josaa predictor index from cutoff parquets
+ * prediction_year from EJAM_PREDICTION_YEAR, pool shift from nta stats or env
  **/
 
 import { execSync } from "node:child_process";
@@ -13,10 +13,13 @@ import {
 } from "../../lib/index-lineage.js";
 import { REPO_ROOT as ROOT } from "../../repo-root.js";
 import {
-  JAM_JOSAA_V3,
+  heteroSigmaFloorSql,
+  inSeasonCaseSql,
+  JAM_INSEASON,
+  JAM_JOSAA_V4,
   JAM_TUNED,
+  poolMultiplierSql,
   resolvePoolShiftPct,
-  roundWeightCaseSql,
   yearWeightsCaseSql,
 } from "./model-config.js";
 
@@ -79,12 +82,9 @@ function buildSQL(
     (f) => `SELECT * FROM read_parquet('${f}')`,
   );
   const unionAll = unionParts.join("\nUNION ALL\n");
-  const roundW = roundWeightCaseSql();
   const yearWeightCase = yearWeightsCaseSql();
   const {
-    outlierGuardMultiplier,
     trendGapMultiplier,
-    sigmaFloorPct,
     trendCapPct,
     windowSize,
     sparseYearsThreshold,
@@ -119,20 +119,38 @@ FROM normalized
 GROUP BY institute_id, program_id, seat_type, quota, gender,
          instype, degree, duration_years, year, round;
 
--- jam-josaa-v3 anchor: per-year round-weighted closing rank (r1=1% … r6=60%)
-CREATE TEMP TABLE anchor_round AS
+-- jam-josaa-v4 anchor: per-year final round closing rank + late progression velocity (Formula C)
+CREATE TEMP TABLE ranked_rounds AS
 SELECT
   institute_id, program_id, seat_type, quota, gender,
-  ANY_VALUE(instype) AS instype,
-  ANY_VALUE(degree) AS degree,
-  ANY_VALUE(duration_years) AS duration_years,
-  year,
-  MAX(round) AS round,
+  instype, degree, duration_years, year, round, closing_rank,
+  ROW_NUMBER() OVER (
+    PARTITION BY institute_id, program_id, seat_type, quota, gender, year
+    ORDER BY round DESC
+  ) AS rn
+FROM deduped;
+
+CREATE TEMP TABLE anchor_round AS
+WITH final_r AS (
+  SELECT * FROM ranked_rounds WHERE rn = 1
+),
+penult_r AS (
+  SELECT * FROM ranked_rounds WHERE rn = 2
+)
+SELECT
+  f.institute_id, f.program_id, f.seat_type, f.quota, f.gender,
+  f.instype, f.degree, f.duration_years, f.year, f.round,
   ROUND(
-    SUM(closing_rank * ${roundW}) / SUM(${roundW})
+    f.closing_rank + ${JAM_TUNED.monotonicAnchorAlpha} * GREATEST(0, f.closing_rank - COALESCE(p.closing_rank, f.closing_rank))
   )::INTEGER AS closing_rank
-FROM deduped
-GROUP BY institute_id, program_id, seat_type, quota, gender, year;
+FROM final_r f
+LEFT JOIN penult_r p
+  ON f.institute_id = p.institute_id
+  AND f.program_id = p.program_id
+  AND f.seat_type = p.seat_type
+  AND f.quota = p.quota
+  AND f.gender = p.gender
+  AND f.year = p.year;
 
 -- last-round closing rank per year — used only for per-round trajectory columns
 CREATE TEMP TABLE last_round AS
@@ -146,7 +164,7 @@ WITH ranked AS (
 )
 SELECT * FROM ranked WHERE rn = 1;
 
--- year weights from JAM_TUNED — COVID outlier guard collapses anomalous years to 0.01 weight
+-- year weights from JAM_TUNED — Huber robust M-estimation bounds influence of anomalous years (Formula D)
 CREATE TEMP TABLE year_weights AS
 WITH windowed AS (
   SELECT
@@ -186,8 +204,11 @@ SELECT
     WHEN gs.inter_year_std IS NOT NULL
       AND gs.inter_year_std > 0
       AND mo.med_others IS NOT NULL
-      AND ABS(w.closing_rank - mo.med_others) > ${outlierGuardMultiplier} * gs.inter_year_std
-    THEN 0.01
+    THEN
+      ROUND(
+        (CASE w.yr ${yearWeightCase} END) *
+        GREATEST(${JAM_TUNED.huberMinFloor}, LEAST(1.0, (${JAM_TUNED.huberK} * gs.inter_year_std) / GREATEST(1.0, ABS(w.closing_rank - mo.med_others))))
+      , 4)
     ELSE CASE w.yr ${yearWeightCase} END
   END AS w
 FROM windowed w
@@ -245,6 +266,22 @@ JOIN year_weights yw
   AND lr.year = yw.year
 GROUP BY lr.institute_id, lr.program_id, lr.seat_type, lr.quota, lr.gender;
 
+-- latest published round of the prediction year itself, when the season is live
+CREATE TEMP TABLE current_season AS
+WITH ranked AS (
+  SELECT institute_id, program_id, seat_type, quota, gender, round, closing_rank,
+    ROW_NUMBER() OVER (
+      PARTITION BY institute_id, program_id, seat_type, quota, gender
+      ORDER BY round DESC
+    ) AS rn
+  FROM deduped
+  WHERE year = ${predictionYear}
+)
+SELECT institute_id, program_id, seat_type, quota, gender,
+  round::INTEGER AS anchor_round,
+  closing_rank::INTEGER AS anchor_closing_rank
+FROM ranked WHERE rn = 1;
+
 -- weighted overall stats using round-weighted anchor data
 CREATE TEMP TABLE weighted AS
 SELECT
@@ -296,12 +333,9 @@ JOIN wmean m
   AND d.gender = m.gender
 GROUP BY d.institute_id, d.program_id, d.seat_type, d.quota, d.gender;
 
--- final index
--- sigma_base: relative floor (3% of weighted_mean) so uncertainty scales with
--- the program's typical rank range rather than using a flat ±50 for everyone
--- trend_capped: clamp trend_slope to ±3% of weighted_mean per year — backtesting
--- showed uncapped trend overshoots on volatile programs and hurts accuracy
--- predicted_closing_rank: gap-aware projection using the capped trend
+-- final index (jam-josaa-v4)
+-- sigma_base: heteroscedastic power-law floor (Formula B: max(8, 0.25 * r^0.85))
+-- predicted_closing_rank: gap-aware projection with sigmoidal elastic pool shift (Formula A)
 COPY (
   SELECT
     s.institute_id, s.program_id, s.seat_type, s.quota, s.gender,
@@ -309,21 +343,27 @@ COPY (
     s.weighted_mean,
     s.weighted_std,
     s.trend_slope,
-    GREATEST(s.weighted_std, ROUND(s.weighted_mean * ${sigmaFloorPct}))::INTEGER AS sigma_base,
+    GREATEST(s.weighted_std, ${heteroSigmaFloorSql("s.weighted_mean")})::INTEGER AS sigma_base,
     CASE
+      WHEN cs.anchor_round >= ${JAM_INSEASON.minAnchorRound}
+        THEN GREATEST(1, ROUND(cs.anchor_closing_rank * EXP(${inSeasonCaseSql("logDrift")}) * ${inSeasonCaseSql("sigmaRatio")}))::INTEGER
       WHEN s.years_of_data < ${sparseYearsThreshold}
-        THEN ROUND(GREATEST(s.weighted_std, s.weighted_mean * ${sigmaFloorPct}) * ${sigmaInflation})::INTEGER
-      ELSE GREATEST(s.weighted_std, ROUND(s.weighted_mean * ${sigmaFloorPct}))::INTEGER
+        THEN ROUND(GREATEST(s.weighted_std, ${heteroSigmaFloorSql("s.weighted_mean")}) * ${sigmaInflation})::INTEGER
+      ELSE GREATEST(s.weighted_std, ${heteroSigmaFloorSql("s.weighted_mean")})::INTEGER
     END AS sigma_effective,
-    ROUND(
-      (
-        s.weighted_mean
-        + GREATEST(
-            LEAST(COALESCE(s.trend_slope, 0), s.weighted_mean * ${trendCapPct}),
-            -s.weighted_mean * ${trendCapPct}
-          ) * ${trendGapMultiplier} * (${predictionYear} - s.last_data_year)
-      ) * POWER(1 + ${poolShiftPct}, ${predictionYear} - s.last_data_year)
-    )::INTEGER AS predicted_closing_rank,
+    CASE
+      WHEN cs.anchor_round >= ${JAM_INSEASON.minAnchorRound}
+        THEN GREATEST(1, ROUND(cs.anchor_closing_rank * EXP(${inSeasonCaseSql("logDrift")})))::INTEGER
+      ELSE ROUND(
+        (
+          s.weighted_mean
+          + GREATEST(
+              LEAST(COALESCE(s.trend_slope, 0), s.weighted_mean * ${trendCapPct}),
+              -s.weighted_mean * ${trendCapPct}
+            ) * ${trendGapMultiplier} * (${predictionYear} - s.last_data_year)
+        ) * ${poolMultiplierSql(poolShiftPct, `(${predictionYear} - s.last_data_year)`)}
+      )::INTEGER
+    END AS predicted_closing_rank,
     CASE
       WHEN s.years_of_data = 1 THEN 'pooled'
       WHEN s.years_of_data = 2 THEN 'inferred'
@@ -339,7 +379,9 @@ COPY (
     rp.round4_mean,
     rp.round5_mean,
     rp.round6_mean,
-    COALESCE(fr.fill_round, 6)::INTEGER AS fill_round
+    COALESCE(fr.fill_round, 6)::INTEGER AS fill_round,
+    cs.anchor_round,
+    cs.anchor_closing_rank
   FROM stats s
   LEFT JOIN round_pivot rp
     ON s.institute_id = rp.institute_id
@@ -353,6 +395,12 @@ COPY (
     AND s.seat_type = fr.seat_type
     AND s.quota = fr.quota
     AND s.gender = fr.gender
+  LEFT JOIN current_season cs
+    ON s.institute_id = cs.institute_id
+    AND s.program_id = cs.program_id
+    AND s.seat_type = cs.seat_type
+    AND s.quota = cs.quota
+    AND s.gender = cs.gender
   ORDER BY s.instype, s.institute_id, s.program_id, s.seat_type, s.quota, s.gender
 ) TO '${OUTPUT_FILE}' (FORMAT PARQUET, COMPRESSION ZSTD);
   `;
@@ -363,7 +411,7 @@ async function main(): Promise<void> {
   const poolShiftPct = resolvePoolShiftPct();
   console.log("Building college predictor index...");
   console.log(
-    `algorithm=${JAM_JOSAA_V3}  prediction_year=${predictionYear}  pool_shift=${(poolShiftPct * 100).toFixed(2)}%`,
+    `algorithm=${JAM_JOSAA_V4}  prediction_year=${predictionYear}  pool_shift=${(poolShiftPct * 100).toFixed(2)}%`,
   );
 
   const parquetFiles = findAllCutoffParquets();
