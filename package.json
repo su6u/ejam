@@ -12,6 +12,7 @@
     "lint": "turbo run lint",
     "format": "turbo run format",
     "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
     "check": "biome check .",
     "check:write": "biome check --write .",
     "validate:data": "uv run --directory packages/data-validation validate-data",
