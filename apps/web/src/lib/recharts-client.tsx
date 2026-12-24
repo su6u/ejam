@@ -30,6 +30,10 @@ export const LineChart = dynamicRechartsComponent("LineChart");
 export const CartesianGrid = dynamicRechartsComponent("CartesianGrid");
 export const XAxis = dynamicRechartsComponent("XAxis");
 export const YAxis = dynamicRechartsComponent("YAxis");
+// Custom bar shapes + the label-less reference line: same lazy path, so no
+// chart module has to import the recharts barrel at module scope.
+export const Rectangle = dynamicRechartsComponent("Rectangle");
+export const ReferenceLine = dynamicRechartsComponent("ReferenceLine");
 
 /** Namespace-style access for shadcn-style chart primitives. */
 export const RechartsPrimitive = {

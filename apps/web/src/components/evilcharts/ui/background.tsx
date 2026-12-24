@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { ZIndexLayer } from "recharts";
+import { ZIndexLayer } from "@/lib/recharts-client";
 
 // ── Background Variant Types ─────────────────────────────────────────────────
 // To add a new variant:
