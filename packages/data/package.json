@@ -55,7 +55,6 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@types/js-yaml": "^4.0.9",
     "hyparquet": "^1.26.2",
     "hyparquet-compressors": "^1.1.1",
     "js-yaml": "^4.1.1",
@@ -63,6 +62,7 @@
   },
   "devDependencies": {
     "@duckdb/duckdb-wasm": "^1.30.0",
+    "@types/js-yaml": "^4.0.9",
     "typescript": "^6.0.3",
     "vitest": "^3.2.4"
   }
