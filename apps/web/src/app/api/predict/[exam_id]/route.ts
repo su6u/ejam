@@ -4,6 +4,7 @@
  * exam-specific predictors plug in via the registry; this handler never imports exam internals
  */
 
+import { createHash } from "node:crypto";
 import type {
   PredictionErrorResponse,
   PredictionSuccessResponse,
@@ -26,6 +27,87 @@ import { type NextRequest, NextResponse } from "next/server";
 
 type RouteParams = { params: Promise<{ exam_id: string }> };
 
+/**
+ * predictions are deterministic for a given predictor index build, so a shared cache may
+ * serve them briefly while the index version is stable — 300s fresh keeps a rebuild
+ * visible within minutes, a day of stale-while-revalidate keeps traffic off the origin
+ */
+const PREDICTION_CACHE_CONTROL =
+  "public, max-age=0, s-maxage=300, stale-while-revalidate=86400";
+
+/** instance lifetime rather than request lifetime — the deployed bundle is immutable */
+const isCacheableEnv = process.env.NODE_ENV === "production";
+const MANIFEST_CACHE_TTL_MS = 60_000;
+
+const _examConfigCache = new Map<
+  string,
+  Awaited<ReturnType<typeof loadExamConfig>>
+>();
+let _manifestCache: {
+  loadedAt: number;
+  manifest: ReturnType<typeof loadLatestManifest>;
+} | null = null;
+
+/** exam config is read from YAML on every call; memoize it per instance in production */
+function cachedExamConfig(examId: string) {
+  if (!isCacheableEnv) return loadExamConfig(examId);
+  const cached = _examConfigCache.get(examId);
+  if (cached) return cached;
+  const examConfig = loadExamConfig(examId);
+  _examConfigCache.set(examId, examConfig);
+  return examConfig;
+}
+
+/** manifest is a directory scan + JSON parse per call; a short TTL still picks up deploys */
+function cachedLatestManifest() {
+  if (!isCacheableEnv) return loadLatestManifest();
+  const now = Date.now();
+  if (_manifestCache && now - _manifestCache.loadedAt < MANIFEST_CACHE_TTL_MS) {
+    return _manifestCache.manifest;
+  }
+  const manifest = loadLatestManifest();
+  _manifestCache = { loadedAt: now, manifest };
+  return manifest;
+}
+
+/** key-order independent serialization so equivalent inputs share one validator */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`);
+    return `{${entries.join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * weak validator: the representation is semantically fixed by exam + index build + input,
+ * while provenance.generated_at changes on every response
+ */
+function predictionEtag(opts: {
+  examId: string;
+  manifestVersion: string;
+  indexSha256: string;
+  input: unknown;
+}): string {
+  const digest = createHash("sha256")
+    .update(`${opts.manifestVersion}:${canonicalJson(opts.input)}`)
+    .digest("base64url")
+    .slice(0, 22);
+  return `W/"${opts.examId}-${opts.indexSha256.slice(0, 12)}-${digest}"`;
+}
+
+function etagMatches(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  if (header.trim() === "*") return true;
+  const normalize = (value: string) => value.trim().replace(/^W\//, "");
+  const expected = normalize(etag);
+  return header.split(",").some((part) => normalize(part) === expected);
+}
+
 function errResponse(
   status: number,
   code: PredictionErrorResponse["error"]["code"],
@@ -40,7 +122,11 @@ function errResponse(
       ...(fieldErrors ? { field_errors: fieldErrors } : {}),
     },
   };
-  return NextResponse.json(body, { status });
+  return NextResponse.json(body, {
+    status,
+    // never let a shared cache pin a transient 4xx/5xx
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 function loadConfiguredExam(
@@ -49,7 +135,7 @@ function loadConfiguredExam(
   | { ok: true; examConfig: Awaited<ReturnType<typeof loadExamConfig>> }
   | { ok: false; response: NextResponse<PredictionErrorResponse> } {
   try {
-    return { ok: true, examConfig: loadExamConfig(examId) };
+    return { ok: true, examConfig: cachedExamConfig(examId) };
   } catch {
     return {
       ok: false,
@@ -108,7 +194,7 @@ function resolveDatasets(
       predictorIndex: { path: string; sha256: string };
     }
   | { ok: false; response: NextResponse<PredictionErrorResponse> } {
-  const manifest = loadLatestManifest();
+  const manifest = cachedLatestManifest();
   const yearParam = url.searchParams.get("year");
   const year = yearParam
     ? Number.parseInt(yearParam, 10)
@@ -359,12 +445,36 @@ async function handlePrediction(
         predictorIndex: dependencyResult.predictorIndex,
       }),
     };
-    return NextResponse.json(body, { status: 200 });
+    const etag = predictionEtag({
+      examId: exam_id,
+      manifestVersion: dependencyResult.manifestVersion,
+      indexSha256: dependencyResult.predictorIndex.sha256,
+      input: validationResult.data,
+    });
+    const responseHeaders = {
+      "Cache-Control": PREDICTION_CACHE_CONTROL,
+      ETag: etag,
+    };
+    // conditional GET only — a 304 is meaningless for POST
+    if (
+      method === "GET" &&
+      etagMatches(req.headers.get("if-none-match"), etag)
+    ) {
+      return new NextResponse<
+        PredictionSuccessResponse | PredictionErrorResponse
+      >(null, { status: 304, headers: responseHeaders });
+    }
+    return NextResponse.json(body, {
+      status: 200,
+      headers: responseHeaders,
+    });
   } catch (err) {
     if (err instanceof PredictionInputError) {
       return errResponse(400, "INVALID_INPUT", err.message, err.fieldErrors);
     }
     if (isMissingDependencyError(err)) {
+      // keep the client contract stable, but make the missing path visible in logs
+      console.error(`predictor data missing for "${exam_id}"`, err);
       return errResponse(
         503,
         "DEPENDENCY_UNAVAILABLE",
