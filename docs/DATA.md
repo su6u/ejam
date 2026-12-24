@@ -114,7 +114,7 @@ Parquet files stay on disk for your build but are gitignored. The catalog checks
    pnpm --filter @ejam/data test
    ```
 
-   Changed index hyperparams? Also run `pnpm backtest`.
+   Changed index hyperparams? Review [backtest.md](college-predictor/nerd-stuff/backtest.md) (the old `pnpm backtest` CLI was removed — do not invent cutoffs; re-validate with `pnpm verify:index-lineage` + `pnpm --filter @ejam/data test`).
 
 7. **Open a PR** with catalog release + reference + source attribution only. Mention the official source URL(s) in the PR description. You don't need to attach parquets — the catalog lists every file path and sha256.
 
@@ -133,7 +133,7 @@ pnpm verify:index-lineage
 pnpm validate:data
 ```
 
-Changed index hyperparams? Also run `pnpm backtest`.
+Changed index hyperparams? See [backtest.md](college-predictor/nerd-stuff/backtest.md) — the old `pnpm backtest` CLI was removed.
 
 <br>
 

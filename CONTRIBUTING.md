@@ -46,7 +46,7 @@ pnpm validate:data
 pnpm --filter @ejam/data test
 ```
 
-Changed index hyperparams? `pnpm backtest`. Lint fix: `pnpm check:write`.
+Changed index hyperparams? See [backtest.md](docs/college-predictor/nerd-stuff/backtest.md) (holdout methodology; the old `pnpm backtest` CLI was removed). Lint fix: `pnpm check:write`.
 
 Match existing style in the file you edit. One concern per PR when you can. Details: [docs/DATA.md](docs/DATA.md) for data, [docs/college-predictor/](docs/college-predictor/) for predictor.
 

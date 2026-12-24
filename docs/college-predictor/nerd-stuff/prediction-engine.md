@@ -30,7 +30,14 @@ lower student rank = better. when `r` equals the predicted close, chance is abou
 
 `sigma_eff` is at least 1 so we never divide by zero. it comes from the index build (historical spread, with floors and a bump when data is thin).
 
-CDF uses Abramowitz and Stegun 7.1.26 for erf. max error around `5e-5`, fine for display %.
+CDF is a closed-form Student-t(4) — `T_4(z) = 1/2 + z(12+z^2) / (2(8+z^2)^{3/2})` —
+optionally split into a two-piece (Fernandez–Steel) skewed form. The skew parameter is
+`DEFAULT_SKEWNESS_GAMMA` in `engine.ts`; it is **1** (symmetric) since 2026-12 because the
+current residuals are left-skewed, so the old 1.286 split was pointing the wrong way
+(Brier 0.1288 → 0.1279, ECE 0.0435 → 0.0343, rank accuracy unchanged).
+
+`normalCDF` (Abramowitz and Stegun 7.1.26, max error ~`5e-5`) is still exported for
+callers that want a Gaussian reference.
 
 ```typescript
 const sigma = Math.max(sigmaEffective, 1);

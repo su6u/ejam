@@ -229,6 +229,62 @@ trend cap default ±6% of `w_bar` per year (instype-specific overrides in the ca
 
 sigma floor for CSAB uses `0.03 * w_bar` instead of JoSAA's `0.025`.
 
+## 2026-12 accuracy pass
+
+Three changes, each measured on a walk-forward backtest (train `year <= target-1`,
+holdouts 2022-2026, 2026 never tuned). Baseline: `within_20%` 0.7063, `within_10%`
+0.4573, median APE 0.1129, Brier 0.1288, ECE 0.0435, composite score 0.5821.
+
+### uniform pool drift
+
+`pool_shift` no longer decays with rank:
+
+```sql
+-- before:  (1 + s * (1 - exp(-w_bar / 1500))) ^ gap
+-- after:   (1 + s) ^ gap
+```
+
+the damping term was ~0 for the smallest ranks, which is where the residuals were
+largest (+5% on IIT programs): the JEE Advanced pool is administratively capped and
+flat while IIT cutoffs still drift ~4%/yr, so drift is not a function of rank.
+`s` defaults to the measured year-on-year growth in unique appeared candidates
+(4.29%, `nta-pool-stats.json` → `unique_appeared_yoy.implied_pool_shift_if_literal`),
+overridable with `EJAM_POOL_SHIFT_PCT`.
+
+### in-season anchoring
+
+once two or more rounds of the prediction year are published, the settled cutoff is
+essentially that round's cutoff plus a small residual drift, so the index anchors on
+it instead of averaging the partial season into the 4-year window:
+
+| published round | predicted | sigma |
+| --- | --- | --- |
+| 1 | cold model (a first round is still a forecast) | cold model |
+| 2 | `c_2 · e^0.10` | `0.090 · pred` |
+| 3 | `c_3` | `0.071 · pred` |
+| 4 | `c_4` | `0.063 · pred` |
+| 5+ | `c_5` | `0.042 · pred` |
+
+`c_k` is that round's closing rank for the same program/seat/quota/gender, and both
+`anchor_round` and `anchor_closing_rank` are written to the index. The index therefore
+has to be rebuilt after each counselling round for this branch to fire.
+
+| published round | within 20% | within 10% | median APE | coverage (90%) |
+| --- | --- | --- | --- | --- |
+| cold | 0.7063 | 0.4573 | 0.1129 | 0.717 |
+| 1 | 0.4070 | 0.1737 | 0.2411 | 0.965 |
+| 2 | 0.9780 | 0.4880 | 0.1016 | 0.959 |
+| 3 | 0.9781 | 0.8888 | 0.0036 | 0.899 |
+| 4 | 0.9835 | 0.9177 | 0.0008 | 0.906 |
+
+### probability map
+
+the two-piece skewed Student-t used `gamma = 1.286`. the residuals of the current
+model are *left*-skewed (Bowley -0.16), so the split pointed the wrong way; `gamma = 1`
+(symmetric t(4)) lowers Brier 0.1288 → 0.1279 and ECE 0.0435 → 0.0343 with identical
+rank accuracy, winning four of five held-out years. A learned monotone quantile map is
+the next step (Brier 0.1280, ECE 0.0337, score 0.6001 on 2026) but needs an annual refit.
+
 ## after the index loads
 
 exam-specific predictors filter and enrich rows:

@@ -8,14 +8,16 @@ not a promise for this year's counselling. useful for catching bad hyperparam ch
 
 ## setup
 
+> **Status (2026-08):** the runnable backtest CLI (`packages/data-cli/src/backtest/predictor.ts` and root `pnpm backtest`) was removed. This page documents the **historical holdout methodology** and published metrics so hyperparam changes stay honest. Until a replacement lands, validate index changes with `pnpm verify:index-lineage`, `pnpm validate:data`, and `pnpm --filter @ejam/data test`.
+
 ```bash
 pnpm data:fetch --download   # needs local cutoff parquets
-pnpm exec tsx packages/data-cli/src/backtest/predictor.ts
+# historical (removed): pnpm exec tsx packages/data-cli/src/backtest/predictor.ts
 ```
 
-writes `data/_scratch/backtest-results.json` (gitignored). exits non-zero if either builder's within-20% rate drops below 30%.
+Historical runs wrote `data/_scratch/backtest-results.json` (gitignored) and exited non-zero if either builder's within-20% rate dropped below 30%.
 
-implementation: `packages/data-cli/src/backtest/predictor.ts`. training SQL mirrors the production index builders (`jee/josaa/build-index.ts`, `jee/csab/build-index.ts`).
+Training SQL mirrored the production index builders (`jee/josaa/build-index.ts`, `jee/csab/build-index.ts`).
 
 ## train / holdout split
 
