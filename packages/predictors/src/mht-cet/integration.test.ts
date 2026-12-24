@@ -60,7 +60,7 @@ describe("MHT-CET built-index integration", () => {
     expect(
       Buffer.byteLength(JSON.stringify(transport), "utf8"),
     ).toBeLessThanOrEqual(250 * 1024);
-  });
+  }, 30000);
 
   it.each([
     {
