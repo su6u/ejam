@@ -8,6 +8,14 @@ import { fileURLToPath } from "node:url";
 
 const JOSAA_MODEL_DIR = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * jam-josaa-v5: sibling-pooled location, minimum-CRPS t(4) log scale and round profiles,
+ * built by packages/predictor-model
+ */
+export const JAM_JOSAA_V5 = "jam-josaa-v5";
+/**
+ * @deprecated replaced by jam-josaa-v5 (EJAM_JOSAA_MODEL=v4 still builds it)
+ */
 export const JAM_JOSAA_V4 = "jam-josaa-v4";
 
 /**
@@ -21,7 +29,7 @@ export const JAM_JOSAA_V3 = "jam-josaa-v3";
 export const JAM_JOSAA_V2 = "jam-josaa-v2";
 
 /** active josaa algorithm id for index build and backtest */
-export const JAM_JOSAA = JAM_JOSAA_V4;
+export const JAM_JOSAA = JAM_JOSAA_V5;
 
 export const POOL_STATS_PATH = path.join(
   JOSAA_MODEL_DIR,
@@ -29,10 +37,9 @@ export const POOL_STATS_PATH = path.join(
 );
 
 /**
- * base pool growth rate: the measured year-on-year growth in unique JEE (Main)
- * candidates (2026: 4.29%). nta-pool-stats.json carries the same number as
- * `unique_appeared_yoy.implied_pool_shift_if_literal`; the old 3% default was a
- * sandbox winner that under-shifted and left a systematic level error.
+ * yearly upward drift of closing ranks, taken from the JEE Main candidate growth in
+ * nta-pool-stats.json; national JoSAA seats grow at a similar rate, and more seats is what
+ * pushes rank cutoffs deeper. a 3 % shift under-forecast every season
  */
 export const JAM_POOL_SHIFT_PCT = 0.0429;
 
@@ -86,6 +93,23 @@ export const JAM_V2_ROUND_WEIGHTS = {
   6: 0.38,
 } as const;
 
+/** last month (1-12) in which the calendar year's JoSAA season can still be in progress */
+export const SEASON_LAST_MONTH = 8;
+
+/**
+ * the season being forecast when EJAM_PREDICTION_YEAR is not set. JoSAA ends by August,
+ * so from September the index forecasts next year's season; a finished season's cutoffs are
+ * a poor forecast of the next one
+ */
+export function defaultPredictionYear(
+  latestDataYear: number,
+  now: Date = new Date(),
+): number {
+  const year = now.getFullYear();
+  if (latestDataYear < year) return year;
+  return now.getMonth() + 1 > SEASON_LAST_MONTH ? latestDataYear + 1 : year;
+}
+
 export function loadNtaPoolShiftPct(): number {
   if (!fs.existsSync(POOL_STATS_PATH)) return JAM_POOL_SHIFT_PCT;
   const j = JSON.parse(fs.readFileSync(POOL_STATS_PATH, "utf8")) as {
@@ -137,15 +161,8 @@ export function yearWeightsCaseSql(): string {
 }
 
 /**
- * uniform pool drift: closing ranks inflate at the pool growth rate at every rank.
- *
- * the previous shape damped the shift to ~0 for the smallest ranks, which is
- * exactly where the model's residuals were largest (+5% on IIT programs): the
- * IIT pool is administratively capped while IIT cutoffs still drift ~4%/yr, so
- * drift is not a function of rank. walk-forward 2022-2026, replacing the damped
- * shape with a flat one at the same base lifts within-10% by 0.3pp, halves
- * expected calibration error (0.0435 -> 0.0278) and lifts the 2026 holdout
- * score by 0.030 with within-20% unchanged.
+ * the same drift at every rank: damping it at small ranks under-forecast IIT cutoffs, which
+ * drift about as fast as the rest
  */
 export function poolMultiplierSql(
   basePoolShiftPct: number,
@@ -155,12 +172,8 @@ export function poolMultiplierSql(
 }
 
 /**
- * in-season anchor: once two or more rounds of the target year are published,
- * the settled final cutoff is essentially that round's cutoff plus a small
- * residual drift. walk-forward 2022-2026 on keys that really do continue to the
- * final round: round 2 -> 97.9% within 20% (cold: 70.6%), round 3 -> 97.8% with
- * a 0.45% median error (cold: 11.3%). round 1 is still a forecast (40.7%), so it
- * keeps the cold model.
+ * v4 in-season anchor: from round 2 on, the final cutoff is the latest published cutoff plus
+ * a small drift; after round 1 alone the cutoff still moves too much, so it keeps the cold model
  */
 export const JAM_INSEASON = {
   /** log drift still expected between the anchor round and the final round */

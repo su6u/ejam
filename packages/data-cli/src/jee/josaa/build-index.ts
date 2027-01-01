@@ -1,10 +1,13 @@
 #!/usr/bin/env tsx
 /**
  * builds josaa predictor index from cutoff parquets
- * prediction_year from EJAM_PREDICTION_YEAR, pool shift from nta stats or env
+ * model from EJAM_JOSAA_MODEL: v5 (default) runs packages/predictor-model through uv,
+ * v4 runs the DuckDB SQL below. prediction_year from EJAM_PREDICTION_YEAR, else the
+ * season being forecast (next year's once the current season is over); v4 pool shift
+ * from nta stats or env
  **/
 
-import { execSync } from "node:child_process";
+import { execSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -13,10 +16,12 @@ import {
 } from "../../lib/index-lineage.js";
 import { REPO_ROOT as ROOT } from "../../repo-root.js";
 import {
+  defaultPredictionYear,
   heteroSigmaFloorSql,
   inSeasonCaseSql,
   JAM_INSEASON,
   JAM_JOSAA_V4,
+  JAM_JOSAA_V5,
   JAM_TUNED,
   poolMultiplierSql,
   resolvePoolShiftPct,
@@ -41,14 +46,78 @@ const OUTPUT_DIR = path.join(
 );
 const OUTPUT_FILE = path.join(OUTPUT_DIR, "predictor-index.parquet");
 
+function latestCutoffYear(): number {
+  const years = fs
+    .readdirSync(JOSAA_CUTOFFS)
+    .filter((d) => d.startsWith("year="))
+    .map((d) => Number.parseInt(d.slice(5), 10))
+    .filter(Number.isFinite);
+  return Math.max(...years);
+}
+
 function resolvePredictionYear(): number {
   const raw = process.env.EJAM_PREDICTION_YEAR;
-  if (!raw) return new Date().getFullYear();
+  if (!raw) return defaultPredictionYear(latestCutoffYear());
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isFinite(parsed) || parsed < 2000 || parsed > 2100) {
     throw new Error(`EJAM_PREDICTION_YEAR must be a 4-digit year, got: ${raw}`);
   }
   return parsed;
+}
+
+type JosaaModel = "v4" | "v5";
+
+function resolveModel(): JosaaModel {
+  const raw = (process.env.EJAM_JOSAA_MODEL ?? "v5").toLowerCase();
+  if (raw === "v4" || raw === "v5") return raw;
+  throw new Error(`EJAM_JOSAA_MODEL must be v4 or v5, got: ${raw}`);
+}
+
+/**
+ * jam-josaa-v5 runs offline in Python (packages/predictor-model): sibling pooling,
+ * minimum-CRPS scale model, round profiles, retention. Needs uv on PATH.
+ */
+function buildV5(predictionYear: number): void {
+  const seatMatrix = path.join(
+    ROOT,
+    "data",
+    "datasets",
+    "engineering",
+    "jee",
+    "josaa",
+    "seat-matrix",
+    `year=${predictionYear}`,
+    "seat-matrix.parquet",
+  );
+  const reportFile = path.join(OUTPUT_DIR, "_build_report.json");
+  const args = [
+    "run",
+    "--package",
+    "ejam-predictor-model",
+    "ejam-build-josaa",
+    "--cutoffs",
+    JOSAA_CUTOFFS,
+    "--year",
+    String(predictionYear),
+    "--out",
+    OUTPUT_FILE,
+    "--report",
+    reportFile,
+    ...(fs.existsSync(seatMatrix) ? ["--seat-matrix", seatMatrix] : []),
+    ...(process.env.EJAM_JOSAA_ROUNDS
+      ? ["--rounds", process.env.EJAM_JOSAA_ROUNDS]
+      : []),
+  ];
+  console.log(`Running uv ${args.join(" ")}`);
+  const result = spawnSync("uv", args, { cwd: ROOT, stdio: "inherit" });
+  if (result.error || result.status !== 0) {
+    console.error(
+      "v5 model build failed (is uv installed?). EJAM_JOSAA_MODEL=v4 builds the old DuckDB index.",
+      result.error ?? "",
+    );
+    process.exit(1);
+  }
+  if (fs.existsSync(reportFile)) fs.unlinkSync(reportFile);
 }
 
 function findAllCutoffParquets(): string[] {
@@ -408,10 +477,11 @@ COPY (
 
 async function main(): Promise<void> {
   const predictionYear = resolvePredictionYear();
+  const model = resolveModel();
   const poolShiftPct = resolvePoolShiftPct();
   console.log("Building college predictor index...");
   console.log(
-    `algorithm=${JAM_JOSAA_V4}  prediction_year=${predictionYear}  pool_shift=${(poolShiftPct * 100).toFixed(2)}%`,
+    `algorithm=${model === "v5" ? JAM_JOSAA_V5 : JAM_JOSAA_V4}  prediction_year=${predictionYear}  pool_shift=${(poolShiftPct * 100).toFixed(2)}%`,
   );
 
   const parquetFiles = findAllCutoffParquets();
@@ -424,16 +494,19 @@ async function main(): Promise<void> {
 
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
-  const sql = buildSQL(parquetFiles, predictionYear, poolShiftPct);
   const sqlFile = path.join(OUTPUT_DIR, "_build_index.sql");
-  fs.writeFileSync(sqlFile, sql, "utf-8");
-
-  console.log("Running DuckDB...");
-  try {
-    execSync(`duckdb < "${sqlFile}"`, { cwd: ROOT, stdio: "inherit" });
-  } catch (err) {
-    console.error("DuckDB build failed:", err);
-    process.exit(1);
+  if (model === "v5") {
+    buildV5(predictionYear);
+  } else {
+    const sql = buildSQL(parquetFiles, predictionYear, poolShiftPct);
+    fs.writeFileSync(sqlFile, sql, "utf-8");
+    console.log("Running DuckDB...");
+    try {
+      execSync(`duckdb < "${sqlFile}"`, { cwd: ROOT, stdio: "inherit" });
+    } catch (err) {
+      console.error("DuckDB build failed:", err);
+      process.exit(1);
+    }
   }
 
   if (fs.existsSync(OUTPUT_FILE)) {
@@ -454,7 +527,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  fs.unlinkSync(sqlFile);
+  if (fs.existsSync(sqlFile)) fs.unlinkSync(sqlFile);
   console.log("Done");
 }
 
