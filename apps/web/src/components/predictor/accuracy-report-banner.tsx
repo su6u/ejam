@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 const STORAGE_KEY = "ejam:college-predictor:accuracy-banner-dismissed";
 
 const REPORT_HREF =
-  "https://github.com/su6u/ejam/blob/main/docs/college-predictor/nerd-stuff/2026-rounds-accuracy-report.md";
+  "https://github.com/su6u/ejam/blob/main/docs/college-predictor/technical/2026-rounds-accuracy-report.md";
 
 function readDismissed(): boolean {
   try {
