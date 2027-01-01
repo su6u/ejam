@@ -1,10 +1,6 @@
-import type {
-  CollegePredictionResult,
-  ProgramPrediction,
-} from "@ejam/data/college-predictor";
-import { uiQuotaToApi } from "@ejam/predictors/shared/quota-input";
-import { z } from "zod";
-import type { PredictorDisplayProgram, PredictorDisplayResult } from "./types";
+import type { ProgramPrediction } from "@ejam/data/college-predictor";
+import { uiQuotaToApi } from "@ejam/predictors/shared/quota-ui";
+import type { PredictorDisplayProgram } from "./types";
 
 function jeeSeatPoolLabel(program: ProgramPrediction): string {
   const gender = program.gender.startsWith("Gender")
@@ -16,56 +12,6 @@ function jeeSeatPoolLabel(program: ProgramPrediction): string {
     .filter(Boolean)
     .join(" · ");
 }
-
-const JeeProgramResult = z.looseObject({
-  institute_id: z.string(),
-  program_id: z.string(),
-  program_name: z.string().optional(),
-  seat_type: z.string(),
-  quota: z.string(),
-  gender: z.string(),
-  state: z.string().optional(),
-  instype: z.string(),
-  degree: z.string(),
-  duration_years: z.number(),
-  weighted_mean: z.number(),
-  predicted_closing_rank: z.number(),
-  sigma_effective: z.number(),
-  cumulative_probability: z.number().min(0).max(1),
-  band: z.enum(["safe", "iffy", "delulu", "doesnt-matter"]),
-  data_quality: z.enum(["sufficient", "inferred", "pooled"]),
-  years_of_data: z.number().int(),
-  last_data_year: z.number().int(),
-  fill_round: z.number().int(),
-  round_probs: z.array(z.number().min(0).max(1)),
-});
-
-const JeePredictionResult = z.looseObject({
-  programs: z.array(JeeProgramResult),
-  metadata: z.looseObject({
-    total_matching: z.number().int(),
-    total_above_threshold: z.number().int(),
-    threshold_used: z.number(),
-    hidden_count: z.number().int(),
-    total_matching_programs: z.number().int(),
-    displayed_programs: z.number().int(),
-    hidden_programs: z.number().int(),
-    active_filters: z.looseObject({
-      institute_type: z.array(z.string()).optional(),
-      state: z.array(z.string()).optional(),
-      branch_name: z.union([z.string(), z.array(z.string())]).optional(),
-      band: z
-        .array(z.enum(["safe", "iffy", "delulu", "doesnt-matter"]))
-        .optional(),
-    }),
-  }),
-  grouped_by_band: z.object({
-    safe: z.array(JeeProgramResult),
-    iffy: z.array(JeeProgramResult),
-    delulu: z.array(JeeProgramResult),
-    "doesnt-matter": z.array(JeeProgramResult),
-  }),
-});
 
 export type JeeRequestOptions = {
   rank: string;
@@ -94,22 +40,34 @@ export function buildJeePredictionRequest(
   return body;
 }
 
+/**
+ * row identity: degree and duration are part of it because one program id can run as
+ * several degrees (B.Tech and a 5-year dual degree) with different cutoffs
+ */
 export function jeeProgramKey(
   program: Pick<
     ProgramPrediction,
-    "institute_id" | "program_id" | "seat_type" | "quota" | "gender"
+    | "institute_id"
+    | "program_id"
+    | "degree"
+    | "duration_years"
+    | "seat_type"
+    | "quota"
+    | "gender"
   >,
 ): string {
   return [
     program.institute_id,
     program.program_id,
+    program.degree,
+    program.duration_years,
     program.seat_type,
     program.quota,
     program.gender,
   ].join("::");
 }
 
-function jeeDisplayProgram(
+export function jeeDisplayProgram(
   program: ProgramPrediction,
 ): PredictorDisplayProgram {
   return {
@@ -137,25 +95,5 @@ function jeeDisplayProgram(
     gender: program.gender,
     fillRound: program.fill_round,
     jeeProgram: program,
-  };
-}
-
-export function decodeJeeResult(
-  result: unknown,
-): PredictorDisplayResult | null {
-  const parsed = JeePredictionResult.safeParse(result);
-  if (!parsed.success) return null;
-  const jeeResult: CollegePredictionResult = parsed.data;
-  return {
-    exam: "jee",
-    resultMode: "client",
-    programs: jeeResult.programs.map(jeeDisplayProgram),
-    metadata: {
-      totalMatching: jeeResult.metadata.total_matching,
-      displayedPrograms: jeeResult.metadata.displayed_programs,
-      hiddenPrograms: jeeResult.metadata.hidden_programs,
-      warnings: [],
-    },
-    jeeResult,
   };
 }

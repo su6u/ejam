@@ -1,18 +1,20 @@
 "use client";
 
-import { PredictionErrorResponse, type PredictionProvenance } from "@ejam/data";
+import type { PredictionProvenance } from "@ejam/data";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { predictorUsesQuotaHomeState } from "@/hooks/use-predictor-state";
 import {
   buildJeePredictionRequest,
-  decodePredictionSuccess,
+  loadPredictionDecoder,
   type PredictorDisplayResult,
+  preloadPredictionDecoderWhenIdle,
 } from "@/lib/predictor-adapters";
 import type { PredictorQueryOptions, PredictorQueryResult } from "../types";
 
-function readErrorMessage(body: unknown): string {
-  const parsed = PredictionErrorResponse.safeParse(body);
-  return parsed.success ? parsed.data.error.message : "Prediction failed";
+type Decoder = Awaited<ReturnType<typeof loadPredictionDecoder>>;
+
+function readErrorMessage(decoder: Decoder, body: unknown): string {
+  return decoder.decodePredictionError(body)?.message ?? "Prediction failed";
 }
 
 function inputKey(options: PredictorQueryOptions): string {
@@ -67,6 +69,10 @@ export function useJeePredictorQuery(
     [],
   );
 
+  useEffect(() => {
+    if (enabled) return preloadPredictionDecoderWhenIdle();
+  }, [enabled]);
+
   const trigger = useCallback(
     async (rankOverride?: string): Promise<boolean> => {
       const rank = rankOverride ?? options.rank;
@@ -90,9 +96,13 @@ export function useJeePredictorQuery(
       setIsLoading(true);
       setError(null);
 
+      // the response validator loads in parallel with the request (usually already loaded)
+      const decoderReady = loadPredictionDecoder();
+      decoderReady.catch(() => {});
       try {
+        // lean view: the response without the by-band and EWS duplicates this page never reads
         const response = await fetch(
-          `/api/predict/${options.predictorExamId}`,
+          `/api/predict/${options.predictorExamId}?view=lean`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -114,12 +124,17 @@ export function useJeePredictorQuery(
         );
         const body: unknown = await response.json();
         if (!isCurrent()) return false;
+        const decoder = await decoderReady;
+        if (!isCurrent()) return false;
         if (!response.ok) {
           settledKeyRef.current = requestKey;
-          setError(readErrorMessage(body));
+          setError(readErrorMessage(decoder, body));
           return false;
         }
-        const decoded = decodePredictionSuccess(options.predictorExamId, body);
+        const decoded = decoder.decodePredictionSuccess(
+          options.predictorExamId,
+          body,
+        );
         if (!decoded) {
           settledKeyRef.current = requestKey;
           setError("Prediction failed");
