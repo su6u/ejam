@@ -2,7 +2,7 @@
  * golden regression test for the JoSAA/CSAB predictors
  *
  * compare: pnpm --filter @ejam/predictors test
- * refresh: pnpm --filter @ejam/predictors test:golden:update
+ * refresh: GOLDEN_UPDATE=1 pnpm --filter @ejam/predictors test
  *          (only after an intended change to results, e.g. new engine maths)
  * debug:   GOLDEN_DUMP_DIR=/tmp/golden-a pnpm --filter @ejam/predictors exec vitest run src/shared/golden
  *          writes every case's full JSON; diff two dumps to see what moved
@@ -47,7 +47,7 @@ if (!UPDATE && fixture && !sameData) {
     "golden fixture was recorded against different data; comparison skipped.\n" +
       `recorded: ${JSON.stringify(fixture.fingerprint)}\n` +
       `current:  ${JSON.stringify(fingerprint)}\n` +
-      "refresh with: pnpm --filter @ejam/predictors test:golden:update",
+      "refresh with: GOLDEN_UPDATE=1 pnpm --filter @ejam/predictors test",
   );
 }
 
