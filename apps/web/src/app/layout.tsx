@@ -12,10 +12,8 @@ import { AgentationDev } from "@/components/agentation-dev";
 import { AppToaster } from "@/components/app-toaster";
 import { cn } from "@/lib/utils";
 
-// adjustFontFallback is explicit on every face: it emits a local() fallback
-// face with matching size-adjust/ascent-override metrics, which is what keeps
-// the display:swap repaint from shifting layout (CLS). Default is true — being
-// explicit stops a future edit from silently turning the CLS guard off.
+// adjustFontFallback is explicit on every face: its metric-matched local() fallback is what
+// keeps the display:swap repaint from shifting layout
 const ibmPlex = IBM_Plex_Sans({
   subsets: ["latin"],
   weight: ["300", "400", "500", "600", "700"],

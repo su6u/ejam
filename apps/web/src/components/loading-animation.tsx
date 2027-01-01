@@ -5,10 +5,8 @@ import { lazy, Suspense } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * The Lottie player (lottie-web + load.json) is ~14 kB of JSON plus the player
- * itself, and it only renders while a query is in flight. Splitting it into its
- * own chunk keeps it off the route's initial bundle; the fallback below is the
- * same box the player occupies, so nothing shifts while the chunk arrives.
+ * the lottie player only renders while a query is in flight, so it is its own chunk; the
+ * fallback is the same box the player occupies, so nothing shifts while it loads
  */
 const LazyLottiePlayer = lazy(
   () => import("@/components/loading-animation-lottie"),

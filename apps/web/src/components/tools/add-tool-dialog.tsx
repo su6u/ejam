@@ -11,7 +11,7 @@ import {
 import { homePillClass, pressableClass } from "@/lib/pressable";
 import { cn } from "@/lib/utils";
 
-/** Dialog actions — matched size/type; bit under previous h-10. */
+/** dialog actions share one size and type; the ::after box enlarges the tap target */
 const dialogActionClass = cn(
   "relative inline-flex h-9 min-w-[5rem] items-center justify-center rounded-full px-4",
   "font-instrument-sans text-[13px] font-medium leading-none tracking-tight",

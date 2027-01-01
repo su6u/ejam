@@ -5,10 +5,8 @@ import { cn } from "@/lib/utils";
 import loadAnimation from "@/public/lottie/load.json";
 
 /**
- * lottie-web is the heaviest client dependency the predictor route pulls in and
- * is only visible while a query is in flight, so it lives behind the lazy
- * boundary in loading-animation.tsx. Markup is byte-identical to before: the
- * caller's className still decides the rendered size.
+ * lottie-web is the heaviest client dependency of the predictor route and only shows while a
+ * query is in flight, so it is loaded lazily by loading-animation.tsx
  */
 export default function LoadingAnimationLottie({
   className,
