@@ -79,6 +79,22 @@ def test_nowcast_learns_the_share_of_movers_and_their_size():
     assert np.isnan(nc.published_max[:, 1]).all()
 
 
+def test_published_rounds_of_female_rows_include_the_gender_neutral_cutoff():
+    from ejam_model.build import published_union
+
+    nan = np.nan
+    published = np.array([
+        [1000.0, 1100.0, nan, nan, nan, nan],  # 0: female-only, sibling 1
+        [1500.0, 1400.0, nan, nan, nan, nan],  # 1: gender-neutral
+        [900.0, nan, nan, nan, nan, nan],      # 2: female-only, no sibling
+    ])
+    out = published_union(published, np.array([0, 1, 2]), np.array([1, -1, -1]))
+    np.testing.assert_array_equal(out[0, :2], [1500.0, 1400.0])
+    np.testing.assert_array_equal(out[1, :2], [1500.0, 1400.0])
+    assert out[2, 0] == 900.0 and np.isnan(out[2, 1])
+    assert np.isnan(out[0, 2:]).all()
+
+
 def test_nowcast_is_none_before_the_season():
     rng = np.random.default_rng(4)
     df = _season_panel(rng, years=range(2030, 2034), n_keys=60)
