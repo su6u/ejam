@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import type {
   PredictionErrorResponse,
+  PredictionProvenance,
   PredictionSuccessResponse,
 } from "@ejam/data";
 import { PredictionInputError } from "@ejam/data";
@@ -92,9 +93,12 @@ function predictionEtag(opts: {
   manifestVersion: string;
   indexSha256: string;
   input: unknown;
+  view: string;
 }): string {
+  // the lean view is a different representation of the same prediction
+  const view = opts.view === "full" ? "" : `:${opts.view}`;
   const digest = createHash("sha256")
-    .update(`${opts.manifestVersion}:${canonicalJson(opts.input)}`)
+    .update(`${opts.manifestVersion}:${canonicalJson(opts.input)}${view}`)
     .digest("base64url")
     .slice(0, 22);
   return `W/"${opts.examId}-${opts.indexSha256.slice(0, 12)}-${digest}"`;
@@ -243,6 +247,38 @@ function resolveDatasets(
   };
 }
 
+/**
+ * POST ?warm=1: the page sends this when it opens, so the instance that will answer the
+ * student loads the index while the rank is still being typed. best effort: no prediction,
+ * no cache entry; errors surface on the real request
+ */
+async function warmResponse(
+  examId: string,
+  predictor: NonNullable<Awaited<ReturnType<typeof getPredictor>>>,
+  examConfig: Awaited<ReturnType<typeof loadExamConfig>>,
+  url: URL,
+): Promise<NextResponse<never>> {
+  if (predictor.warm) {
+    try {
+      const datasets = resolveDatasets(examId, examConfig, url);
+      if (datasets.ok) {
+        await predictor.warm({
+          resolvedDatasets: [
+            { dataset: "predictor_index", ...datasets.predictorIndex },
+          ],
+          examId,
+        });
+      }
+    } catch {
+      // the student's request reports any data problem
+    }
+  }
+  return new NextResponse<never>(null, {
+    status: 204,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 function getErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : "unknown error";
 }
@@ -269,8 +305,55 @@ function buildFieldErrors(
   return fieldErrors;
 }
 
-function encodeResultForTransport(examId: string, result: unknown): unknown {
-  if (examId !== "mht-cet") return result;
+/**
+ * `?view=lean` (the site's own client): JEE-family results without `grouped_by_band` and
+ * `ews_comparison`, which repeat every program and which the site never reads. the default
+ * response is unchanged for API consumers
+ */
+type TransportView = "full" | "lean";
+
+function transportView(url: URL): TransportView {
+  return url.searchParams.get("view") === "lean" ? "lean" : "full";
+}
+
+function leanJeeResult(result: unknown): unknown {
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    return result;
+  }
+  const {
+    grouped_by_band: _grouped,
+    ews_comparison: _ews,
+    ...lean
+  } = result as Record<string, unknown>;
+  return lean;
+}
+
+/**
+ * lean view: the loaded index only, since the page shows just the manifest version; the
+ * default view keeps the full audit trail of linked source cutoff files
+ */
+function provenanceForTransport(
+  provenance: PredictionProvenance,
+  view: TransportView,
+): PredictionProvenance {
+  if (view === "full") return provenance;
+  const { index_lineage: _lineage, ...rest } = provenance;
+  return {
+    ...rest,
+    datasets_used: provenance.datasets_used.filter(
+      (entry) => entry.role === "loaded",
+    ),
+  };
+}
+
+function encodeResultForTransport(
+  examId: string,
+  result: unknown,
+  view: TransportView,
+): unknown {
+  if (examId !== "mht-cet") {
+    return view === "lean" ? leanJeeResult(result) : result;
+  }
   const parsed = MhtCetPredictionResult.parse(result);
   return parsed.metadata.pagination.limit === null
     ? result
@@ -382,6 +465,10 @@ async function handlePrediction(
     );
   }
 
+  if (method === "POST" && url.searchParams.get("warm") === "1") {
+    return warmResponse(exam_id, predictor, configured.examConfig, url);
+  }
+
   const input = await readInput(req, method, exam_id);
   if (!input) {
     const message =
@@ -435,21 +522,26 @@ async function handlePrediction(
       examId: exam_id,
     });
 
+    const view = transportView(url);
     const body: PredictionSuccessResponse = {
       ok: true,
       exam_id,
-      result: encodeResultForTransport(exam_id, result),
-      provenance: buildPredictionProvenance({
-        examId: exam_id,
-        manifestVersion: dependencyResult.manifestVersion,
-        predictorIndex: dependencyResult.predictorIndex,
-      }),
+      result: encodeResultForTransport(exam_id, result, view),
+      provenance: provenanceForTransport(
+        buildPredictionProvenance({
+          examId: exam_id,
+          manifestVersion: dependencyResult.manifestVersion,
+          predictorIndex: dependencyResult.predictorIndex,
+        }),
+        view,
+      ),
     };
     const etag = predictionEtag({
       examId: exam_id,
       manifestVersion: dependencyResult.manifestVersion,
       indexSha256: dependencyResult.predictorIndex.sha256,
       input: validationResult.data,
+      view,
     });
     const responseHeaders = {
       "Cache-Control": PREDICTION_CACHE_CONTROL,
