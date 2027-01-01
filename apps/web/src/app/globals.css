@@ -382,28 +382,6 @@ input {
     .home-page .pressable:hover:not(:disabled):not([data-static]) {
       opacity: 0.85;
     }
-
-    .tools-page .pressable:hover:not(:disabled):not([data-static]) {
-      scale: 1.03;
-    }
-
-    .tools-page .tool-card-surface {
-      transition:
-        scale 150ms var(--ease-out),
-        box-shadow 150ms ease-out;
-    }
-
-    .tools-page .tool-card-surface:hover {
-      scale: 1.02;
-      box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28);
-    }
-  }
-
-  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
-    .tools-page .pressable:hover:not(:disabled):not([data-static]),
-    .tools-page .tool-card-surface:hover {
-      scale: 1;
-    }
   }
 
   .pressable:active:not(:disabled) {
