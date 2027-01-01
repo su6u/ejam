@@ -1,13 +1,96 @@
 # index algorithms
 
-the predictor index is built offline with DuckDB. each builder reads cutoff parquets, aggregates years of history, and writes one parquet the live API loads.
+the predictor index is built offline. each builder reads cutoff parquets, aggregates years of history, and writes one parquet the live API loads.
 
-two algorithms on purpose:
+- **`jam-josaa-v5`** for JoSAA cutoffs (JEE Main + JEE Advanced). **production** since 2026-12. built by `packages/predictor-model` (Python, run through `uv` by `pnpm build:predictor-index`). see [jam-josaa-v5](#jam-josaa-v5-josaa).
+- **`jam-csab-v3`** for CSAB cutoffs (supplementary counselling, DuckDB)
 
-- **`jam-josaa-v3`** for JoSAA cutoffs (JEE Main + JEE Advanced). **production**
-- **`jam-csab-v2`** for CSAB cutoffs (supplementary counselling)
+> `jam-josaa-v4` (the DuckDB SQL described further down as v3 plus the 2026-12 accuracy pass) still builds with `EJAM_JOSAA_MODEL=v4`. v5 uses it as each program's own-history level.
 
-> **`jam-josaa-v2` is deprecated** (2026-06). replaced by v3: +3%/yr pool shift and softer round weights. see [jam-josaa-v3](#jam-josaa-v3-josaa) and [deprecated: jam-josaa-v2](#deprecated-jam-josaa-v2).
+## jam-josaa-v5 (JoSAA)
+
+all numbers below: walk-forward backtests 2022-2026 (each year forecast from earlier years only, 2026 never used for any choice), scored with the continuous ranked probability score in log rank (crps, lower is better) on the programs as they really ran.
+
+| | shipped v4 index + old headline | **v5** |
+| --- | --- | --- |
+| crps (2022-26 mean) | 0.1760 | **0.1492** (paired on shared programs: −12 % to −29 % every year) |
+| expected calibration error | 0.070 | **0.021** |
+| programs covered | 84.7 % | **99.98 %** |
+| Delulu band: shown / admitted | 0.234 / 0.362 | 0.228 / 0.196 |
+
+### 1. one program, one history
+
+the key is institute | program | **degree | duration** | seat type | quota | gender. v4 merged a program's B.Tech and dual-degree rows (MAX closing rank), mixing two cutoffs for ~800 keys (IIT Bombay EE: ~470 B.Tech vs ~970 dual). 2016-17 `NA` gender is gender-neutral (female-only seats started in 2018). renamed program slugs are linked by names only (never by cutoffs): an old slug that stops before a new one starts at the same institute, degree and duration links when the normalised names match or one abbreviation-expanded token set contains the other without adding a specialisation (so "computer science" never becomes "computer science (AI)"). 101 links, e.g. `electrical-and-electronics-engineering` → `electricaland-electronics` (2026 scrape), `metallurgical-engineering-and-materials-science` → `metallurgical-materials`.
+
+### 2. location: own history + the program's other seat pools
+
+own level = the v4 forecast below (recency weights .5/.3/.15/.05, Huber guard, capped trend, 4.29 %/yr drift). a local-level Kalman fit to these data gives gain 0.576, i.e. weights .58/.24/.10/.04, so v4's weights are already the best own-history filter.
+
+the seat pools of one program (OPEN, OBC, SC, ST, EWS, PwD, female, home state …) move together. their log cutoffs sit on stable offset lines relative to the program's OPEN gender-neutral pool, `f(L) = a + b (L − 8)` per pool × institute type (Huber, shrunk to the pool line), plus an institute × pool deviation learnt from the institute's other programs. every key implies a level for its program; the leave-one-out average over the program's other keys gives a sibling forecast, and
+
+$$
+\ln \hat{c}_k = \text{own}_k + \lambda_c \cdot \text{clip}(\text{sib}_k - \text{own}_k, \pm 1)
+$$
+
+with λ in [0, 1] per (years of history × OPEN / other / PwD), estimated each year from the five previous seasons. PwD pools (1-2 seats, ~4× the noise) lean on their siblings the most.
+
+### 3. uncertainty: a scale per program, fitted for calibration
+
+$$
+\ln A = \ln \hat{c} + s\,\varepsilon,\quad \varepsilon \sim t_4,\qquad \ln s = \theta \cdot x
+$$
+
+θ minimises the closed-form t(4) crps of the location's own out-of-sample errors in 2017 … T−1 (each year forecast from data before it; year weights 0.55^(T−1−y)). `x`: predicted level, years of data, gap, v4's sigma ratio, log-cutoff volatility, last change, mean yearly change, opening/closing spreads, round-1 → final movement, partial-scrape flag, trend size, PwD, female, the key's / program's / institute's past error size, one-seat signatures (final opening rank = closing rank), category, quota, institute type. 25 of the 26 sizeable coefficients keep their sign in every refit 2023-2026.
+
+one-seat pools are where the error lives (44 % of the remaining crps in 2025-26). a closing rank is the n-th of the n seats' takers: with takers arriving along the rank line as a Poisson process, `a C^β ~ Gamma(n, 1)`, so the log-cutoff variance is ψ′(n)/β². the official 2025/26 seat matrices confirm it (one-seat pools: opening = closing rank for 99.4 %; year-to-year variance tracks 2ψ′(n)/β²), which is why the one-seat signature is in `x`.
+
+### 4. programs without history
+
+programs that run in the target year with no history get the program's level from its other pools (tier A), else an additive model of institute + branch + degree effects (tier B: known institute; tier C: new institute), with a t(4) scale per tier fitted on the previous three seasons' new programs (0.24-0.64 log units, calibrated: safe 0.904 admitted / 0.907 shown). needs the target year's seat matrix (`data/datasets/engineering/jee/josaa/seat-matrix/year=T/`), so it switches on when that is published.
+
+### 5. round bars
+
+`round{j}_mean` = predicted closing rank × the program's round profile, `exp(ρ_j)`, where ρ_j is the shrunk recency-weighted mean of log(closing rank by round j / final) over the program's past seasons, rounds aligned by rounds remaining. the fill round is the final. per-round crps vs v4's bars: −14 % to −29 % (2022-25), −17 % to −34 % (2026).
+
+### 6. what is shown
+
+programs last seen in T−1, or in T−2/T−3 while the same program ran in T−1, or listed in the year-T seat matrix (v4 kept rows since 2016: 25-39 % of what it showed no longer ran). female-only rows also carry their gender-neutral sibling (`union_closing_rank`, `union_log_scale`), because a female candidate is considered for both pools.
+
+### prediction year
+
+`EJAM_PREDICTION_YEAR` overrides. by default the builder forecasts the season being prepared for: the calendar year until August, the next year from September once the season's data is in. an index built in December with the old default anchored on the finished season and scored 22-30 % worse as a forecast of the next one.
+
+### in-season
+
+once rounds of the prediction year are published (rebuild the index after each round), a program's latest published round `a` fixes most of the answer: the cutoff after round `a`, `c_a`, is known, and only the movement still to come is uncertain. let `D = ln(final / c_a)`. `D` has an atom at 0 (the cutoff never moves again: 25-55 % of programs) and a right-skewed positive part, so it gets a hurdle model (`packages/predictor-model/src/ejam_model/inseason.py`):
+
+$$
+P(\text{admitted by the end}\mid r) =
+\begin{cases}
+1 & r \le c_a \\
+\pi(x)\, \exp\!\big(-(\ln(r/c_a) / s(x))^{k}\big) & r > c_a
+\end{cases}
+$$
+
+- π(x) = P(D > 0): ridge logistic regression; s(x) = λ·μ(x), μ the Gamma-GLM (log link) mean of D given D > 0; (k, λ) a Weibull fitted to the pooled law of D / μ by minimum Cramér distance (the crps-optimal projection; it costs < 0.0003 crps against the empirical law).
+- x: institute type, category, PwD, gender, quota, degree, ln c_a, the program's past drift from the same round (recency weighted), its round-a surprise against the pre-season forecast net of the season's group shock, the opening/closing spread of round a, the round-count difference, and the movement over the last published rounds.
+- fitted on the previous five seasons only (weights 0.7^age). seasons have 5, 6 or 7 rounds; round 1 matches round 1 and later rounds match by rounds still to come.
+- the season's own movement so far (round k−1 → k against the model) shifts every law by half its surprise.
+- every round still to come gets its own (π_j, s_j, k_j) with target ln(running max closing rank by round j / c_a); published rounds are known exactly.
+- programs with no published round: kept only when their whole institute is missing (a scrape gap: 66-88 % of those run), with the pre-season forecast moved by the season's group shock; an unpublished program of an institute that did publish almost never runs (≤ 1.5 %).
+
+index columns (in-season rows): `anchor_round`, `anchor_closing_rank` (= c_a), `round{j}_mean` = published running maximum for published rounds and the median of the round's law after, `fill_round` after the anchor, `drift_pi` / `drift_scale` / `drift_shape` (lists of 6: the law of each round still to come, the fill round's entry the final law), and for female-only rows the gender-neutral sibling's final law (`union_anchor_closing_rank`, `union_drift_pi`, `union_drift_scale`, `union_drift_shape`). `predicted_closing_rank` is the final law's median and `log_scale` a t(4) stand-in (16-84 % width), for consumers that do not read the law.
+
+backtests: the served index (built by the package with only rounds ≤ k of the season, scored through the engine maths, the student's event — female rows: either pool), every season 2022-2026, paired against the shipped site on the same programs:
+
+| after round | crps v5 / shipped (mean) | change per season 2022 … 2026 |
+| --- | --- | --- |
+| 1 | 0.072 / 0.144 | −54 %, −50 %, −50 %, −49 %, −47 % |
+| 2 | 0.044 / 0.123 | −63 %, −58 %, −62 %, −56 %, −78 % |
+| 3 | 0.032 / 0.110 | −65 %, −69 %, −70 %, −73 %, −79 % |
+| 4 | 0.026 / 0.106 | −72 %, −80 %, −74 %, −75 %, −78 % |
+
+the female-only union is most of the late-round gain for female rows (2026 after round 4: 0.021 with it, 0.030 without).
 
 ## data flow
 
