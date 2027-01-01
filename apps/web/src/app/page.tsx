@@ -9,8 +9,8 @@ import {
 import { HomeManifesto } from "@/components/home/home-manifesto";
 import { HomeRequestTool } from "@/components/home/home-request-tool";
 import { HomeSmoothScroll } from "@/components/home/home-smooth-scroll";
+import { HomeTagline } from "@/components/home/home-tagline";
 import { HomeToolsSection } from "@/components/home/home-tools-section";
-import { HomeTagline } from "@/components/home-tagline";
 import { pressableClass } from "@/lib/pressable";
 import { cn } from "@/lib/utils";
 
