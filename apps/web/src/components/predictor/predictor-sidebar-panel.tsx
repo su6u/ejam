@@ -1,6 +1,6 @@
 "use client";
 
-import { quotaRequiresHomeState } from "@ejam/predictors/shared/quota-input";
+import { quotaRequiresHomeState } from "@ejam/predictors/shared/quota-ui";
 import { Suspense } from "react";
 import { sidebarPanelTopInsetClass } from "@/components/app-layout";
 import { AccuracyReportBanner } from "@/components/predictor/accuracy-report-banner";

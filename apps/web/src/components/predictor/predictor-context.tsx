@@ -1,6 +1,6 @@
 "use client";
 
-import { quotaRequiresHomeState } from "@ejam/predictors/shared/quota-input";
+import { quotaRequiresHomeState } from "@ejam/predictors/shared/quota-ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import {
