@@ -8,25 +8,6 @@
 import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { DashboardCard } from "@/components/dashboard-card";
-import {
-  ActiveDot,
-  Area,
-  Grid as AreaGrid,
-  Tooltip as AreaTooltip,
-  XAxis as AreaXAxis,
-  YAxis as AreaYAxis,
-  Dot,
-  EvilAreaChart,
-} from "@/components/evilcharts/charts/area-chart";
-import {
-  Bar,
-  Grid as BarGrid,
-  Tooltip as BarTooltip,
-  XAxis as BarXAxis,
-  YAxis as BarYAxis,
-  EvilBarChart,
-} from "@/components/evilcharts/charts/bar-chart";
-import type { ChartConfig } from "@/components/evilcharts/ui/chart-types";
 import { formatInteger } from "@/components/formatter";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,6 +28,7 @@ import type { PredictorDisplayProgram } from "@/lib/predictor-adapters";
 import { cn } from "@/lib/utils";
 import { BandBadge } from "./band-badge";
 import { InstituteTypeBadge } from "./institute-type-badge";
+import { LazyRoundProbabilityChart } from "./lazy-round-probability-chart";
 import {
   getMhtCetStageBadgeLabel,
   getMhtCetStageBadgeShortLabel,
@@ -278,23 +260,6 @@ function ProgramMetricCard({
   );
 }
 
-const roundChartConfig = {
-  chance: {
-    label: "Chance",
-    colors: {
-      light: ["#525252"],
-      dark: ["#d4d4d4"],
-    },
-  },
-  unavailable: {
-    label: "No data",
-    colors: {
-      light: ["#a3a3a3"],
-      dark: ["#525252"],
-    },
-  },
-} satisfies ChartConfig;
-
 function RoundProbabilityChart({
   program,
 }: {
@@ -323,42 +288,7 @@ function RoundProbabilityChart({
           keep the source-backed reason.
         </p>
       </div>
-      {isMhtCet ? (
-        <EvilBarChart
-          className="mt-3 aspect-auto h-36 w-full"
-          config={roundChartConfig}
-          data={rows}
-          barRadius={0}
-          chartProps={{
-            margin: { left: 8, right: 8, top: 12, bottom: 0 },
-            barCategoryGap: "28%",
-          }}
-        >
-          <BarGrid />
-          <BarXAxis dataKey="round" interval={0} />
-          <BarYAxis domain={[0, 100]} hide />
-          <BarTooltip />
-          <Bar dataKey="chance" />
-          <Bar dataKey="unavailable" variant="hatched" />
-        </EvilBarChart>
-      ) : (
-        <EvilAreaChart
-          className="mt-3 aspect-auto h-44 w-full"
-          config={roundChartConfig}
-          curveType="step"
-          data={rows}
-          chartProps={{ margin: { left: 8, right: 8, top: 12, bottom: 0 } }}
-        >
-          <AreaGrid />
-          <AreaXAxis dataKey="round" interval={0} />
-          <AreaYAxis domain={[0, 100]} hide />
-          <AreaTooltip cursor={false} valueFormatter={(value) => `${value}%`} />
-          <Area dataKey="chance" variant="gradient">
-            <Dot variant="default" />
-            <ActiveDot variant="default" />
-          </Area>
-        </EvilAreaChart>
-      )}
+      <LazyRoundProbabilityChart isMhtCet={isMhtCet} rows={rows} />
       {isMhtCet && program.roundDetails ? (
         <ol className="mt-3 border border-border">
           {program.roundDetails.map((detail, index) => {

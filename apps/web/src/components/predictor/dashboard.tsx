@@ -28,6 +28,7 @@ import {
 } from "@/lib/predictor-adapters";
 import { CollegeDetailSheet } from "./college-detail-sheet";
 import { EmptyState, ErrorState, LoadingState } from "./empty-state";
+import { preloadRoundProbabilityChartWhenIdle } from "./lazy-round-probability-chart";
 import { ResultsTable } from "./results-table";
 
 /** Stable identities so memos downstream are not invalidated by empty defaults. */
@@ -72,12 +73,16 @@ export function Dashboard() {
         !hasOnlyClientHiddenLongShots(programs, includeAll)),
     [serverManaged, programs, includeAll],
   );
+  // the detail sheet's chart module, fetched while idle so a first click finds it loaded
+  useEffect(() => {
+    if (hasResults) return preloadRoundProbabilityChartWhenIdle();
+  }, [hasResults]);
   const metadata = useMemo(
     () => withClientHiddenLongShotMetadata(apiMetadata, clientHiddenLongShots),
     [apiMetadata, clientHiddenLongShots],
   );
-  // Filter → search → sort is the most expensive work on this screen; every
-  // keystroke and every drawer open used to repeat it over the whole result set.
+  // filter -> search -> sort is the most expensive work on this screen, so it reruns only
+  // when its own inputs change, not on drawer or rank-input state
   const filteredPrograms = useMemo(() => {
     if (serverManaged) return programs;
     return applyResultsSort(
