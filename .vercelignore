@@ -14,3 +14,4 @@ packages/data-validation
 docs
 apps/scraper
 **/.DS_Store
+.attic

@@ -66,3 +66,6 @@ packages/data-cli/src/sandbox/
 
 # temp will release soon
 research/
+
+# unused files kept locally
+.attic/
