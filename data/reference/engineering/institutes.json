@@ -1542,6 +1542,84 @@
     "nirf_rank": null
   },
   {
+    "id": "nielit-agartala",
+    "name": "National Institute of Electronics and Information Technology Agartala",
+    "aliases": [
+      "National Institute of Electronics and Information Technology, Agartala",
+      "NIELIT Agartala"
+    ],
+    "type": "GFTI",
+    "state": "Tripura",
+    "city": "Agartala",
+    "established": 2009,
+    "nirf_rank": null
+  },
+  {
+    "id": "nielit-aizawl",
+    "name": "National Institute of Electronics and Information Technology Aizawl",
+    "aliases": [
+      "National Institute of Electronics and Information Technology, Aizawl",
+      "NIELIT Aizawl"
+    ],
+    "type": "GFTI",
+    "state": "Mizoram",
+    "city": "Aizawl",
+    "established": 2001,
+    "nirf_rank": null
+  },
+  {
+    "id": "nielit-calicut",
+    "name": "National Institute of Electronics and Information Technology Calicut",
+    "aliases": [
+      "National Institute of Electronics and Information Technology, Calicut",
+      "NIELIT Calicut"
+    ],
+    "type": "GFTI",
+    "state": "Kerala",
+    "city": "Calicut",
+    "established": 1989,
+    "nirf_rank": null
+  },
+  {
+    "id": "nielit-imphal",
+    "name": "National Institute of Electronics and Information Technology Imphal",
+    "aliases": [
+      "National Institute of Electronics and Information Technology, Imphal",
+      "NIELIT Imphal"
+    ],
+    "type": "GFTI",
+    "state": "Manipur",
+    "city": "Imphal",
+    "established": 1987,
+    "nirf_rank": null
+  },
+  {
+    "id": "nielit-kohima",
+    "name": "National Institute of Electronics and Information Technology Kohima",
+    "aliases": [
+      "National Institute of Electronics and Information Technology, Kohima",
+      "NIELIT Kohima"
+    ],
+    "type": "GFTI",
+    "state": "Nagaland",
+    "city": "Kohima",
+    "established": 2004,
+    "nirf_rank": null
+  },
+  {
+    "id": "nielit-srinagar",
+    "name": "National Institute of Electronics and Information Technology Srinagar",
+    "aliases": [
+      "National Institute of Electronics and Information Technology, Srinagar",
+      "NIELIT Srinagar"
+    ],
+    "type": "GFTI",
+    "state": "Jammu and Kashmir",
+    "city": "Srinagar",
+    "established": 1982,
+    "nirf_rank": null
+  },
+  {
     "id": "rgnau-amethi",
     "name": "Rajiv Gandhi National Aviation University Amethi",
     "aliases": [

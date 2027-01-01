@@ -1,10 +1,11 @@
 "use client";
 
+// the zod-free module: the browser barrel also re-exports the response schemas
 import {
   MHT_CET_HOME_UNIVERSITIES_2026,
   MHT_CET_MINORITY_COMMUNITIES_2026,
   MHT_CET_PWD_CATEGORIES_2026,
-} from "@ejam/data/mht-cet/browser";
+} from "@ejam/data/mht-cet/eligibility-rules";
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { OptionPicker } from "@/components/predictor/option-picker";

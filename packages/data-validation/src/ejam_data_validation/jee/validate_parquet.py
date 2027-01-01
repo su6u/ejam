@@ -135,9 +135,11 @@ def validate_jee_file(
         check_required_columns(frame, PREDICTOR_INDEX_COLUMNS, report, label)
         check_registry(frame, institute_ids, report, label)
         check_instype(frame, report, label)
+        # one program id can run as a B.Tech and a dual degree with different cutoffs
         check_duplicates(
             frame,
-            ["institute_id", "program_id", "quota", "seat_type", "gender"],
+            ["institute_id", "program_id", "degree", "duration_years", "quota",
+             "seat_type", "gender"],
             report,
             label,
         )

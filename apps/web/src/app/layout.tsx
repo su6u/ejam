@@ -7,15 +7,18 @@ import {
   Instrument_Sans,
   Instrument_Serif,
 } from "next/font/google";
-import { Toaster } from "sonner";
 import "./globals.css";
 import { AgentationDev } from "@/components/agentation-dev";
+import { AppToaster } from "@/components/app-toaster";
 import { cn } from "@/lib/utils";
 
+// adjustFontFallback is explicit on every face: its metric-matched local() fallback is what
+// keeps the display:swap repaint from shifting layout
 const ibmPlex = IBM_Plex_Sans({
   subsets: ["latin"],
   weight: ["300", "400", "500", "600", "700"],
   display: "swap",
+  adjustFontFallback: true,
   variable: "--font-sans",
 });
 
@@ -24,12 +27,14 @@ const instrumentSerif = Instrument_Serif({
   weight: "400",
   style: ["italic"],
   display: "swap",
+  adjustFontFallback: true,
   variable: "--font-serif-display",
 });
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
   display: "swap",
+  adjustFontFallback: true,
   variable: "--font-instrument-sans",
 });
 
@@ -104,14 +109,7 @@ export default function RootLayout({
     >
       <body suppressHydrationWarning>
         {children}
-        <Toaster
-          position="bottom-right"
-          toastOptions={{
-            style: {
-              fontFamily: "var(--font-sans)",
-            },
-          }}
-        />
+        <AppToaster />
         <AgentationDev />
       </body>
     </html>

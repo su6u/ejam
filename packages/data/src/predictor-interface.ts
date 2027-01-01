@@ -33,7 +33,7 @@ export type PredictionError = z.infer<typeof PredictionError>;
 export const PredictionProvenance = z.object({
   exam_id: z.string(),
   manifest_version: z.string(),
-  // dataset paths + SHAs used in this prediction — for auditability (user story 7, 14, 28)
+  // every dataset behind this prediction, with its sha, so a result can be audited
   datasets_used: z.array(
     z.object({
       dataset: z.string(),
@@ -87,4 +87,16 @@ export interface ExamPredictor<TInput = unknown, TResult = unknown> {
       examId: string;
     },
   ): Promise<{ result: TResult }>;
+  /**
+   * load everything the first prediction needs (index, registry, prepared rows) without
+   * predicting, so a fresh server instance answers the student's first request warm
+   */
+  warm?(deps: {
+    resolvedDatasets: Array<{
+      dataset: string;
+      path: string;
+      sha256: string;
+    }>;
+    examId: string;
+  }): Promise<void>;
 }

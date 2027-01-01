@@ -11,7 +11,10 @@ import {
   getPredictorIndexFromDeps,
   predictPrograms,
 } from "@ejam/data/college-predictor";
+// narrow entry: the package root re-exports every module (incl. the browser duckdb reader)
+import { resolveRegistryRoot } from "@ejam/data/data-root";
 import { z } from "zod";
+import { memoizedRows } from "../shared/enriched-rows";
 import {
   finalizePredictionResult,
   resultFromCacheEntry,
@@ -54,9 +57,7 @@ type RegistryMaps = {
   instituteNirf: Map<string, number | null | undefined>;
 };
 
-// in-memory server cache — keyed by a canonical digest of input + index version
-// sessionStorage is a no-op on the server; this Map persists for the process lifetime
-// predictions are deterministic for a given index version and capped to avoid unbounded growth
+// keyed by input + index sha: a prediction is deterministic for one index build
 const _serverCache = new Map<string, ServerCacheEntry>();
 
 let _cachedRegistry: RegistryMaps | null = null;
@@ -66,7 +67,6 @@ async function loadRegistryMaps(): Promise<RegistryMaps> {
 
   const { readFileSync } = await import("node:fs");
   const { resolve } = await import("node:path");
-  const { resolveRegistryRoot } = await import("@ejam/data");
   const registryRoot = resolveRegistryRoot();
   const institutes = JSON.parse(
     readFileSync(
@@ -107,11 +107,32 @@ function resultFromCachedPrograms(
   return resultFromCacheEntry(cached, filters);
 }
 
+type PredictorDeps = Parameters<ExamPredictor["predict"]>[1];
+
+async function preparedRows(deps: PredictorDeps) {
+  const [allRows, registry] = await Promise.all([
+    getPredictorIndexFromDeps(deps),
+    loadRegistryMaps(),
+  ]);
+  // IIT rows with registry fields, built once per loaded index (shared loader returns all instypes)
+  const enrichedRows = memoizedRows(allRows, "jee-advanced", (rows) =>
+    enrichRows(
+      rows.filter((row) => row.instype === "IIT"),
+      registry,
+    ),
+  );
+  return { enrichedRows, registry };
+}
+
 export const predictor: ExamPredictor<
   JeeAdvancedInput,
   CollegePredictionResult
 > = {
   inputSchema: JeeAdvancedInput,
+
+  async warm(deps) {
+    await preparedRows(deps);
+  },
 
   async predict(input, deps) {
     const cacheInput = {
@@ -128,13 +149,7 @@ export const predictor: ExamPredictor<
       return { result: resultFromCachedPrograms(cached, input.filters) };
     }
 
-    const [allRows, registry] = await Promise.all([
-      getPredictorIndexFromDeps(deps),
-      loadRegistryMaps(),
-    ]);
-    // filter to IIT rows in JS — shared loader returns all instype values
-    const iitRows = allRows.filter((row) => row.instype === "IIT");
-    const enrichedRows = enrichRows(iitRows, registry);
+    const { enrichedRows, registry } = await preparedRows(deps);
 
     let result = predictPrograms({
       indexRows: enrichedRows,

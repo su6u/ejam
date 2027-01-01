@@ -1,7 +1,7 @@
 "use client";
 
 import { classifyBand } from "@ejam/data/college-predictor";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { BAND_STYLES } from "@/lib/bands";
 import { cn } from "@/lib/utils";
 
@@ -182,7 +182,8 @@ function renderBar(
   );
 }
 
-export function RoundProbabilityBars({
+/** Rows pass the same props on every list render, so memo keeps the bars out of that work. */
+export const RoundProbabilityBars = memo(function RoundProbabilityBars({
   roundProbs,
   overallProbability,
   roundDetails,
@@ -206,17 +207,21 @@ export function RoundProbabilityBars({
   }, [roundProbs, roundCount]);
 
   const overallPct = toPercent(overallProbability);
-  const roundSummary = rounds
-    .map((probability, index) => {
-      if (probability === null) {
-        return `Round ${index + 1}: ${roundAvailability?.[index]?.reason ?? "no official eligible cutoff published"}`;
-      }
-      const detail = roundDetails?.[index];
-      return detail
-        ? `Round ${index + 1}: ${toPercent(probability)}%, point forecast rank ${detail.predictedClosingRank.toLocaleString("en-IN")}, ${detail.sourceCode}, ${detail.allocationScopeId.replaceAll("-", " ")}`
-        : `Round ${index + 1}: ${toPercent(probability)}%`;
-    })
-    .join(". ");
+  const roundSummary = useMemo(
+    () =>
+      rounds
+        .map((probability, index) => {
+          if (probability === null) {
+            return `Round ${index + 1}: ${roundAvailability?.[index]?.reason ?? "no official eligible cutoff published"}`;
+          }
+          const detail = roundDetails?.[index];
+          return detail
+            ? `Round ${index + 1}: ${toPercent(probability)}%, point forecast rank ${detail.predictedClosingRank.toLocaleString("en-IN")}, ${detail.sourceCode}, ${detail.allocationScopeId.replaceAll("-", " ")}`
+            : `Round ${index + 1}: ${toPercent(probability)}%`;
+        })
+        .join(". "),
+    [rounds, roundDetails, roundAvailability],
+  );
   const displayPct =
     hoveredRound === null
       ? overallPct
@@ -396,4 +401,4 @@ export function RoundProbabilityBars({
       </span>
     </fieldset>
   );
-}
+});

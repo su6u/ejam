@@ -3,6 +3,7 @@
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
   "buildCommand": "cd ../.. && pnpm data:fetch --download && rm -rf apps/web/data && cp -R data apps/web/data && pnpm turbo run build --filter=@ejam/web",
   "framework": "nextjs",
+  "regions": ["bom1"],
   "env": {
     "EJAM_DATA_ROOT": "data"
   }

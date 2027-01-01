@@ -5,26 +5,14 @@
 
 import { z } from "zod";
 
+export {
+  examUsesQuotaHomeState,
+  quotaRequiresHomeState,
+  uiQuotaToApi,
+} from "./quota-ui";
+
 export const QuotaApi = z.enum(["OS", "HS", "AI"]);
 export type QuotaApi = z.infer<typeof QuotaApi>;
-
-export function uiQuotaToApi(quota: string): QuotaApi {
-  const mapped: Record<string, QuotaApi> = {
-    os: "OS",
-    hs: "HS",
-    ai: "AI",
-  };
-  return mapped[quota.toLowerCase()] ?? "OS";
-}
-
-export function quotaRequiresHomeState(quota: string): boolean {
-  const apiQuota = uiQuotaToApi(quota);
-  return apiQuota === "OS" || apiQuota === "HS";
-}
-
-export function examUsesQuotaHomeState(exam: string): boolean {
-  return exam === "jee-main" || exam === "csab";
-}
 
 export function refineQuotaRequiresState(
   data: { quota: QuotaApi; state?: string },

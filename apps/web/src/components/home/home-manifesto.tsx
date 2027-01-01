@@ -29,33 +29,24 @@ export function HomeManifesto() {
             )}
           >
             <p className="whitespace-pre-line text-pretty text-left font-instrument-sans text-[clamp(1rem,2.2vw+0.5rem,1.5rem)] leading-[1.72] tracking-[-0.015em] text-white md:leading-[1.68] lg:leading-[1.64]">
-              {`ejam was never supposed to be a thing.
-it came out of pure frustration.
-
-there are so many student tools that should just exist, but instead they are paywalled or made annoying on purpose.
-
-and then there is the privacy.... which makes it worse. why should we give up personal info for something so which doesn't require our infomation?
-
-that part never sat right with me.
-
-big coaching institutes definitely had the means to build something better.
-they just did not.
-
-most of it is closed source, ads everywhere, heavily data-collecting, and overcomplicated for no fucking reason.
-
-this is just my small attempt at making something better,
-just something useful that should have existed already.
-
-it is just one tool for now.
-if it gets a good traction and actually helps,
-i would love to keep adding more.
-
-TL;DR
-
-open-souce
-no bullsh*t
-for students,
-by students.`}
+              {
+                "i'd like to make something you can send to a friend without having to send a second message.\n\n"
+              }
+              <em>“ignore the ads”</em>
+              {"\n"}
+              <em>“use a fake number”</em>
+              {"\n"}
+              <em>“scroll all the way down”</em>
+              {"\n"}
+              <em>“don't click the first download button”</em>
+              {
+                "\n\njust a link.\n\nthat's a surprisingly difficult thing to come across when you're looking for anything remotely useful as a student.\n\nejam is my attempt at making a few such things.\n\n"
+              }
+              <strong>open source. no bullshit.</strong>
+              {"\n"}
+              <strong>for students, by students.</strong>
+              {"\n\non second thought, i wouldn't mind a second message.\n\n"}
+              <em>“imagine if we both get in 💖”</em>
             </p>
           </div>
         </div>

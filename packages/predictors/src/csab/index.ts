@@ -1,11 +1,6 @@
 /**
- * CSAB college predictor — NIT/IIIT/CFI supplementary rounds
- * uses a separate index built from CSAB-only cutoff data so the candidate
- * pool (post-JoSAA students) is never blended with the JoSAA population
- *
- * quota resolution is identical to JEE Main: HS/OS/AI/special-state
- * state must be a canonical value from institutes.json — validated at the
- * Zod schema layer before predict() is called
+ * CSAB college predictor: NIT/IIIT/CFI special rounds, from an index built on CSAB cutoffs only,
+ * because its candidates are the ones JoSAA left unplaced; quota resolution as in JEE Main
  */
 
 import type { ExamPredictor } from "@ejam/data";
@@ -17,7 +12,10 @@ import {
   loadCanonicalStates,
   predictPrograms,
 } from "@ejam/data/college-predictor";
+// narrow entry: the package root re-exports every module (incl. the browser duckdb reader)
+import { resolveRegistryRoot } from "@ejam/data/data-root";
 import { z } from "zod";
+import { memoizedRows } from "../shared/enriched-rows";
 import {
   finalizePredictionResult,
   resultFromCacheEntry,
@@ -62,8 +60,7 @@ const CsabInput = z
   .superRefine(refineQuotaRequiresState);
 type CsabInput = z.infer<typeof CsabInput>;
 
-// values must match the corresponding state strings in data/reference/engineering/institutes.json
-// exactly — HS/OS/special-state quota matching does string equality on row.state
+// values must equal the registry's institute state strings: quota matching compares them exactly
 const SPECIAL_STATE_QUOTAS: Record<string, string> = {
   GO: "Goa",
   JK: "Jammu and Kashmir",
@@ -81,11 +78,9 @@ type RegistryMaps = {
   instituteNirf: Map<string, number | null | undefined>;
 };
 
-// module-level caches — populated on first request, cleared on process restart
 let _cachedRegistry: RegistryMaps | null = null;
 
-// in-memory prediction result cache — keyed by a canonical digest of input + index version
-// avoids re-running the probability computation for identical requests, bounded for process health
+// keyed by input + index sha: a prediction is deterministic for one index build
 const _resultCache = new Map<string, ServerCacheEntry>();
 
 function cacheKey(input: unknown): string {
@@ -97,7 +92,6 @@ async function loadRegistryMaps(): Promise<RegistryMaps> {
 
   const { readFileSync } = await import("node:fs");
   const { resolve } = await import("node:path");
-  const { resolveRegistryRoot } = await import("@ejam/data");
   const registryRoot = resolveRegistryRoot();
   const institutes = JSON.parse(
     readFileSync(
@@ -159,6 +153,13 @@ function resultFromCachedPrograms(
 export const predictor: ExamPredictor<CsabInput, CollegePredictionResult> = {
   inputSchema: CsabInput,
 
+  async warm(deps) {
+    const allRows = await getPredictorIndexFromDeps(deps);
+    if (allRows.length === 0) return;
+    const registry = await loadRegistryMaps();
+    memoizedRows(allRows, "csab", (rows) => enrichRows(rows, registry));
+  },
+
   async predict(input, deps) {
     const key = cacheKey({
       index_sha: indexShaFromDeps(deps),
@@ -177,7 +178,9 @@ export const predictor: ExamPredictor<CsabInput, CollegePredictionResult> = {
 
     const registry = await loadRegistryMaps();
 
-    const enrichedRows = enrichRows(allRows, registry);
+    const enrichedRows = memoizedRows(allRows, "csab", (rows) =>
+      enrichRows(rows, registry),
+    );
     const quotaFiltered = filterByQuota(
       enrichedRows,
       input.state,

@@ -97,5 +97,15 @@ export type PredictorDisplayResult = {
       bands: Record<ProbabilityBand, number>;
     };
   };
-  jeeResult?: CollegePredictionResult;
+  jeeResult?: JeeResultView;
 };
+
+/**
+ * a JEE-family result as the site receives it: the lean view leaves out the by-band and
+ * EWS-comparison copies of the programs (the page reads programs and metadata only)
+ */
+export type JeeResultView = Omit<
+  CollegePredictionResult,
+  "grouped_by_band" | "ews_comparison"
+> &
+  Partial<Pick<CollegePredictionResult, "grouped_by_band" | "ews_comparison">>;

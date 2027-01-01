@@ -8,7 +8,6 @@ import { z } from "zod";
 
 const Slug = z.string().regex(/^[a-z0-9-]+$/);
 
-// Institute and Program registries stay flat JSON — unchanged from prior shape
 export const Institute = z.object({
   id: Slug,
   name: z.string(),

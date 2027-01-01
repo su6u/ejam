@@ -1,6 +1,6 @@
 "use client";
 
-import { PredictionErrorResponse, type PredictionProvenance } from "@ejam/data";
+import type { PredictionProvenance } from "@ejam/data";
 import type { MhtCetPredictionInput } from "@ejam/data/mht-cet/browser";
 import {
   keepPreviousData,
@@ -10,8 +10,9 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   buildMhtCetPredictionRequest,
-  decodePredictionSuccess,
+  loadPredictionDecoder,
   type PredictorDisplayResult,
+  preloadPredictionDecoderWhenIdle,
 } from "@/lib/predictor-adapters";
 import type { PredictorQueryOptions, PredictorQueryResult } from "../types";
 
@@ -111,6 +112,9 @@ async function fetchMhtPage(options: {
   cursor: string | null;
   signal: AbortSignal;
 }): Promise<MhtCetPage> {
+  // the response validator loads in parallel with the request (usually already loaded)
+  const decoderReady = loadPredictionDecoder();
+  decoderReady.catch(() => {});
   const response = await fetch("/api/predict/mht-cet", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -132,15 +136,16 @@ async function fetchMhtPage(options: {
       response.status,
     );
   }
+  const decoder = await decoderReady;
   if (!response.ok) {
-    const parsed = PredictionErrorResponse.safeParse(body);
+    const parsed = decoder.decodePredictionError(body);
     throw new PredictionRequestError(
-      parsed.success ? parsed.data.error.message : "Prediction failed",
+      parsed ? parsed.message : "Prediction failed",
       response.status,
-      parsed.success ? (parsed.data.error.field_errors ?? {}) : {},
+      parsed ? parsed.fieldErrors : {},
     );
   }
-  const decoded = decodePredictionSuccess("mht-cet", body);
+  const decoded = decoder.decodePredictionSuccess("mht-cet", body);
   if (!decoded || decoded.result.resultMode !== "server-paged") {
     throw new PredictionRequestError(
       "MHT-CET returned an invalid paginated response",
@@ -234,6 +239,10 @@ export function useMhtCetPagedQuery(
   );
   const currentProfileKey = profileKey(options);
   const recoveryAttemptedRef = useRef(false);
+
+  useEffect(() => {
+    if (enabled) return preloadPredictionDecoderWhenIdle();
+  }, [enabled]);
   const debouncedSearch = useDebouncedValue(options.searchQuery, 250);
   const searchPending = options.searchQuery !== debouncedSearch;
   const filters = resultFilters(options);

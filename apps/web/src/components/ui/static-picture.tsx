@@ -32,7 +32,8 @@ export function StaticPicture({
 }: StaticPictureProps) {
   const isCritical = priority || fetchPriority === "high";
   const resolvedFetchPriority = priority ? "high" : fetchPriority;
-  const resolvedLoading = priority ? "eager" : loading;
+  const resolvedLoading =
+    priority || isCritical ? "eager" : (loading ?? "lazy");
   const resolvedDecoding =
     decoding ?? (isCritical ? ("sync" as const) : ("async" as const));
   const blurStyle = src.blurDataURL

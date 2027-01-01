@@ -1,4 +1,4 @@
-import { formatInteger } from "@/components/formatter";
+import { formatInteger } from "@/lib/format";
 import {
   RANK_LIMITS_DOC_URL,
   type RankValidationError,

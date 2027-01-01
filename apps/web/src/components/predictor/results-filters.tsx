@@ -1,6 +1,7 @@
 "use client";
 
 import type { ProbabilityBand } from "@ejam/data/college-predictor";
+import { useMemo } from "react";
 import { FilterChip, FilterGroup } from "@/components/predictor/filter-chips";
 import { shortInstituteTypeLabel } from "@/components/predictor/institute-type-badge";
 import type { ResultsFilterState } from "@/components/predictor/results-filter-logic";
@@ -64,17 +65,25 @@ export function ResultsFilters({
   instituteTypeFacets,
   bandFacets,
 }: ResultsFiltersProps) {
-  const instituteFacetCounts = new Map(
-    instituteTypeFacets?.map((facet) => [facet.value, facet.count]),
+  // Scanning every program for its institute type is O(n) on a list that can
+  // hold thousands of rows — only redo it when the facets or programs change.
+  const instituteFacetCounts = useMemo(
+    () =>
+      new Map(instituteTypeFacets?.map((facet) => [facet.value, facet.count])),
+    [instituteTypeFacets],
   );
-  const instituteTypes = instituteTypeFacets
-    ? Array.from(
-        new Set([
-          ...instituteTypeFacets.map((facet) => facet.value),
-          ...filters.instituteTypes,
-        ]),
-      ).sort()
-    : availableInstituteTypes(programs, exam);
+  const instituteTypes = useMemo(
+    () =>
+      instituteTypeFacets
+        ? Array.from(
+            new Set([
+              ...instituteTypeFacets.map((facet) => facet.value),
+              ...filters.instituteTypes,
+            ]),
+          ).sort()
+        : availableInstituteTypes(programs, exam),
+    [instituteTypeFacets, filters.instituteTypes, programs, exam],
+  );
   const showInstituteGroup = instituteTypes.length > 0;
 
   function toggleInstitute(type: string) {

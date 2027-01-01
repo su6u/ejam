@@ -17,6 +17,10 @@
       "import": "./src/shared/quota-input.ts",
       "types": "./src/shared/quota-input.ts"
     },
+    "./shared/quota-ui": {
+      "import": "./src/shared/quota-ui.ts",
+      "types": "./src/shared/quota-ui.ts"
+    },
     "./jee-main": {
       "import": "./src/jee-main/index.ts",
       "types": "./src/jee-main/index.ts"

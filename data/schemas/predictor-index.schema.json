@@ -26,28 +26,75 @@
     "fill_round"
   ],
   "properties": {
-    "institute_id": { "type": "string" },
-    "program_id": { "type": "string" },
-    "seat_type": { "type": "string" },
-    "quota": { "type": "string" },
-    "gender": { "type": "string" },
-    "instype": { "type": "string" },
-    "degree": { "type": "string" },
-    "duration_years": { "type": "integer" },
-    "weighted_mean": { "type": "number" },
-    "weighted_std": { "type": "number" },
-    "trend_slope": { "type": "number" },
-    "sigma_base": { "type": "number" },
-    "sigma_effective": { "type": "number" },
-    "predicted_closing_rank": { "type": "integer", "minimum": 1 },
+    "anchor_closing_rank": {
+      "type": ["integer", "null"],
+      "description": "closing rank of that round; the in-season anchor for the prediction"
+    },
+    "anchor_round": {
+      "type": ["integer", "null"],
+      "description": "latest published round of the prediction year, when the season is live"
+    },
     "data_quality": {
       "type": "string",
       "enum": ["pooled", "inferred", "sufficient"]
     },
-    "years_of_data": { "type": "integer" },
-    "last_data_year": { "type": "integer" },
-    "min_closing_rank": { "type": "integer" },
-    "max_closing_rank": { "type": "integer" },
-    "fill_round": { "type": "integer" }
+    "degree": {
+      "type": "string"
+    },
+    "duration_years": {
+      "type": "integer"
+    },
+    "fill_round": {
+      "type": "integer"
+    },
+    "gender": {
+      "type": "string"
+    },
+    "institute_id": {
+      "type": "string"
+    },
+    "instype": {
+      "type": "string"
+    },
+    "last_data_year": {
+      "type": "integer"
+    },
+    "max_closing_rank": {
+      "type": "integer"
+    },
+    "min_closing_rank": {
+      "type": "integer"
+    },
+    "predicted_closing_rank": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "program_id": {
+      "type": "string"
+    },
+    "quota": {
+      "type": "string"
+    },
+    "seat_type": {
+      "type": "string"
+    },
+    "sigma_base": {
+      "type": "number"
+    },
+    "sigma_effective": {
+      "type": "number"
+    },
+    "trend_slope": {
+      "type": "number"
+    },
+    "weighted_mean": {
+      "type": "number"
+    },
+    "weighted_std": {
+      "type": "number"
+    },
+    "years_of_data": {
+      "type": "integer"
+    }
   }
 }

@@ -17,6 +17,10 @@
       "import": "./src/paths.ts",
       "types": "./src/paths.ts"
     },
+    "./data-root": {
+      "import": "./src/data-root.ts",
+      "types": "./src/data-root.ts"
+    },
     "./reader": {
       "import": "./src/reader.ts",
       "types": "./src/reader.ts"
@@ -41,6 +45,10 @@
       "import": "./src/mht-cet/browser.ts",
       "types": "./src/mht-cet/browser.ts"
     },
+    "./mht-cet/eligibility-rules": {
+      "import": "./src/mht-cet/eligibility-rules.ts",
+      "types": "./src/mht-cet/eligibility-rules.ts"
+    },
     "./semver": {
       "import": "./src/semver.ts",
       "types": "./src/semver.ts"
@@ -55,7 +63,6 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@types/js-yaml": "^4.0.9",
     "hyparquet": "^1.26.2",
     "hyparquet-compressors": "^1.1.1",
     "js-yaml": "^4.1.1",
@@ -63,6 +70,7 @@
   },
   "devDependencies": {
     "@duckdb/duckdb-wasm": "^1.30.0",
+    "@types/js-yaml": "^4.0.9",
     "typescript": "^6.0.3",
     "vitest": "^3.2.4"
   }

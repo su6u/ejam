@@ -1,2 +1,2 @@
 [tool.uv.workspace]
-members = ["packages/data-validation"]
+members = ["packages/data-validation", "packages/predictor-model"]

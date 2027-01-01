@@ -2,7 +2,10 @@
 
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useJeePredictorQuery } from "@/hooks/predictor-query/jee/use-jee-query";
+import {
+  _resetJeeResultCache,
+  useJeePredictorQuery,
+} from "@/hooks/predictor-query/jee/use-jee-query";
 import type { PredictorQueryOptions } from "@/hooks/predictor-query/types";
 
 const OPTIONS: PredictorQueryOptions = {
@@ -48,7 +51,16 @@ function deferredFetch() {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  _resetJeeResultCache();
 });
+
+/** the prediction request (the page also sends a body-less ?warm=1 request on mount) */
+function predictSignal(fetchMock: ReturnType<typeof vi.fn>): AbortSignal {
+  const call = fetchMock.mock.calls.find(
+    ([input]) => !String(input).includes("warm=1"),
+  );
+  return call?.[1]?.signal as AbortSignal;
+}
 
 describe("JEE request synchronization", () => {
   it("does not abort when the URL catches up to the submitted rank", async () => {
@@ -62,7 +74,7 @@ describe("JEE request synchronization", () => {
     act(() => {
       completion = result.current.trigger("12345");
     });
-    const signal = request.fetchMock.mock.calls[0]?.[1]?.signal as AbortSignal;
+    const signal = predictSignal(request.fetchMock);
 
     rerender({ options: { ...OPTIONS, rank: "12345" } });
     expect(signal.aborted).toBe(false);
@@ -89,7 +101,7 @@ describe("JEE request synchronization", () => {
     act(() => {
       void result.current.trigger();
     });
-    const signal = request.fetchMock.mock.calls[0]?.[1]?.signal as AbortSignal;
+    const signal = predictSignal(request.fetchMock);
 
     rerender({
       options: {

@@ -15,11 +15,12 @@ import type {
   MhtCetMinorityCommunityId,
   MhtCetPwdCategoryId,
 } from "@ejam/data/mht-cet/browser";
+// the zod-free module: the browser barrel also re-exports the response schemas
 import {
   MHT_CET_HOME_UNIVERSITIES_2026,
   MHT_CET_MINORITY_COMMUNITIES_2026,
   MHT_CET_PWD_CATEGORIES_2026,
-} from "@ejam/data/mht-cet/browser";
+} from "@ejam/data/mht-cet/eligibility-rules";
 import { type ReadonlyURLSearchParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { PredictorExamId } from "@/lib/predictor-adapters";

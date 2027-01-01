@@ -1,22 +1,12 @@
 # Contributing to ejam
 
-ejam is a personal hobby project, open source under [AGPL-3.0-or-later](LICENSE). Contributions are welcome: code, data fixes, docs, and bug reports.
+ejam is a personal hobby project, open source under [AGPL-3.0-or-later](LICENSE). Code, data fixes, docs and bug reports are all welcome. Read [NOTICE](NOTICE) before touching datasets, because the official JoSAA, CSAB, NTA and CET Cell data stays theirs and this repo ships processed copies.
 
-Read [NOTICE](NOTICE) before touching datasets. Official JoSAA / CSAB / NTA data stays their property; this repo only ships processed copies for convenience.
-
-<br>
-
-## Help with
-
-Code (web, engine, index build), cutoff data, docs, or issues.
-
-**Non-engineering exams (NEET, etc.)** Right now ejam is mostly JEE / JoSAA / CSAB. I do not know how NEET or other counselling bodies work (MCC, state quotas, round rules, where official cutoffs live). If you do, I would genuinely love help: docs explaining the process, data sources, or what a tool should even look like. [Open an issue](https://github.com/su6u/ejam/issues/new).
-
-<br>
+Today ejam covers JEE (JoSAA and CSAB) and MHT-CET. I do not know how NEET or other counselling bodies work, from MCC and state quotas to round rules and where the official cutoffs live. If you do, I would love help, whether as docs on the process, data sources or a sketch of what the tool should do. [Open an issue](https://github.com/su6u/ejam/issues/new).
 
 ## Setup
 
-Node 22+, pnpm 11 (`packageManager` in root). uv if you touch Python validation.
+You need Node 22 or later, pnpm 11 (pinned in `packageManager`) and [uv](https://docs.astral.sh/uv/) for the Python packages that build the JoSAA index and validate data.
 
 ```bash
 git clone https://github.com/su6u/ejam.git && cd ejam
@@ -25,19 +15,33 @@ pnpm data:fetch --download
 pnpm dev
 ```
 
-App is `apps/web`, predictor at `/college-predictor`.
+The app is `apps/web`, and the predictor runs at `/college-predictor`.
 
-<br>
+| package | what it holds |
+| --- | --- |
+| `apps/web` | the Next.js site and the `/api/predict/{exam_id}` route |
+| `packages/data` | the probability engine, parquet reader, dataset resolver and schemas |
+| `packages/predictors` | one predictor per exam, with input validation and quota rules |
+| `packages/predictor-model` | the Python model that builds the JoSAA index (`jam-josaa-v5`) |
+| `packages/data-cli` | index builders for CSAB and MHT-CET, catalog and release scripts |
+| `packages/data-validation` | Python validators and the MHT-CET PDF extractors |
 
 ## Before a PR
 
 ```bash
 pnpm typecheck
 pnpm check
+pnpm test
 pnpm build
 ```
 
-Touched `data/` or index builders? Also run:
+`pnpm check:write` applies the lint fixes it can. If you touched the model in `packages/predictor-model`, run its tests too.
+
+```bash
+uv run --package ejam-predictor-model pytest packages/predictor-model/tests
+```
+
+If you touched `data/` or an index builder, verify the data.
 
 ```bash
 pnpm data:fetch
@@ -46,31 +50,25 @@ pnpm validate:data
 pnpm --filter @ejam/data test
 ```
 
-Changed index hyperparams? `pnpm backtest`. Lint fix: `pnpm check:write`.
+A change to the engine or the predictors must keep the golden test in `packages/predictors` byte-identical, or come with a refreshed fixture when the change to results is intended. Refresh it with `GOLDEN_UPDATE=1 pnpm --filter @ejam/predictors test`. A change to the model needs a backtest, described in [backtest.md](docs/college-predictor/technical/backtest.md).
 
-Match existing style in the file you edit. One concern per PR when you can. Details: [docs/DATA.md](docs/DATA.md) for data, [docs/college-predictor/](docs/college-predictor/) for predictor.
+CI runs the typecheck, lint and web build when app code changes, and the data checks and `@ejam/data` tests when data or data tooling changes.
 
-<br>
+Match the style of the file you edit, and keep one concern per PR where you can. [docs/DATA.md](docs/DATA.md) covers data, and [docs/college-predictor/](docs/college-predictor/) covers the predictor.
 
 ## Data PRs
 
-Official cutoffs only. Cite the source URL. No fabricated cutoffs or stuff you can't redistribute.
-
-Full walkthrough: [docs/DATA.md — Adding data](docs/DATA.md#adding-data). Short version:
+Official cutoffs only, with the source URL in the PR. No fabricated cutoffs and nothing that cannot be redistributed. The full walkthrough is in [docs/DATA.md](docs/DATA.md#adding-data), and the short version follows.
 
 1. `pnpm data:fetch --download`
-2. Add/fix parquets locally, rebuild indices if history changed
-3. `pnpm generate:manifest --version=vX.Y.Z` and run the verify commands in [Before a PR](#before-a-pr)
-4. Open PR with catalog release + reference + sources only
-
-<br>
+2. Add or fix parquet files locally, and rebuild the indexes whose history changed.
+3. `pnpm generate:manifest --version=vX.Y.Z`, then the verification commands above.
+4. Open a PR with the catalog release, reference changes and sources only.
 
 ## Bugs
 
-Share rank/profile (or sanitized URL), expected vs actual, data version from results footer if you have it. Wrong cutoff? Official OR/CR link beats a screenshot.
-
-<br>
+Share the rank and profile or the share link, what you expected and what you got, and the data version from the results footer if you have it. For a wrong cutoff, a link to the official opening and closing rank page beats a screenshot.
 
 ## Security
 
-Serious stuff: contact maintainer privately, not a public issue.
+Report anything serious to the maintainer privately instead of in a public issue.

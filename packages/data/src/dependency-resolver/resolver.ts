@@ -57,7 +57,6 @@ export function resolveExamDependencies(opts: {
 }): DependencyResolutionResult {
   const { examId, dependencies, manifest, year, round } = opts;
 
-  // build O(1) lookup from manifest path → dataset entry
   const byPath = new Map<string, ManifestDataset>(
     manifest.datasets.map((d) => [d.path, d]),
   );

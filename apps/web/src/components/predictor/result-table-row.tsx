@@ -1,13 +1,13 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import type { CSSProperties, KeyboardEvent } from "react";
-import { formatInteger } from "@/components/formatter";
+import { type CSSProperties, type KeyboardEvent, memo } from "react";
 import { BandBadge } from "@/components/predictor/band-badge";
 import { InstituteTypeBadge } from "@/components/predictor/institute-type-badge";
 import { programKey } from "@/components/predictor/program-key";
 import { RoundProbabilityBars } from "@/components/predictor/round-probability-bars";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { formatInteger } from "@/lib/format";
 import type { PredictorDisplayProgram } from "@/lib/predictor-adapters";
 import { cn } from "@/lib/utils";
 
@@ -17,19 +17,46 @@ export const RESULT_TABLE_COLUMNS =
 
 const cellClass = "flex min-w-0 items-center overflow-hidden px-2";
 
-export function ResultTableRow({
-  row,
-  selectedId,
-  onSelect,
-  style,
-  virtual,
-}: {
+/** Row chrome is static — build it once instead of per row per render. */
+const rowClass = cn(
+  "h-12 cursor-pointer border-b border-border transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+);
+
+interface ResultTableRowProps {
   row: PredictorDisplayProgram;
   selectedId: string | null;
   onSelect: (program: PredictorDisplayProgram) => void;
   style?: CSSProperties;
   virtual?: boolean;
-}) {
+}
+
+/**
+ * A row only reads `selectedId` as "am I the selected one", so compare that
+ * instead of the id itself — otherwise every selection change re-renders the
+ * whole list.
+ */
+function areRowPropsEqual(
+  previous: ResultTableRowProps,
+  next: ResultTableRowProps,
+): boolean {
+  return (
+    previous.row === next.row &&
+    previous.onSelect === next.onSelect &&
+    previous.style === next.style &&
+    previous.virtual === next.virtual &&
+    (previous.selectedId === previous.row.key) ===
+      (next.selectedId === next.row.key)
+  );
+}
+
+export const ResultTableRow = memo(function ResultTableRow({
+  row,
+  selectedId,
+  onSelect,
+  style,
+  virtual,
+}: ResultTableRowProps) {
   const id = programKey(row);
   const isSelected = id === selectedId;
   const handleKeyDown = (
@@ -81,11 +108,6 @@ export function ResultTableRow({
       )}
       aria-hidden
     />
-  );
-
-  const rowClass = cn(
-    "h-12 cursor-pointer border-b border-border transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
   );
 
   if (virtual) {
@@ -148,4 +170,4 @@ export function ResultTableRow({
       <TableCell className="pe-6 text-right">{chevron}</TableCell>
     </TableRow>
   );
-}
+}, areRowPropsEqual);

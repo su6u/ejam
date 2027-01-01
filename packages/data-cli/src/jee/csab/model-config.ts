@@ -1,10 +1,12 @@
-/**
- * jam-csab-v2 hyperparams and DuckDB SQL for index build and backtest
- * CFI uses higher median blend and wider trend caps — CSAB CFI cutoffs are noisier than NIT/IIIT
- * production rank is an equal-weight average of best-split and cap-cfi10 instype profiles
- **/
+export const JAM_CSAB_V3 = "jam-csab-v3";
 
+/**
+ * @deprecated replaced by jam-csab-v3. retained for baseline comparison
+ */
 export const JAM_CSAB_V2 = "jam-csab-v2";
+
+/** active csab algorithm id for index build and backtest */
+export const JAM_CSAB = JAM_CSAB_V3;
 
 export const CSAB_TUNED = {
   windowSize: 2 as const,
@@ -17,6 +19,40 @@ export const CSAB_TUNED = {
   medianBlend: 0.35,
   sparseYearsThreshold: 3,
 };
+
+export const CSAB_V3_TUNED = {
+  ...CSAB_TUNED,
+  /** weight of josaa-anchored model in hybrid ensemble */
+  coupledWeight: 0.7,
+  /** weight of historical extrapolation in hybrid ensemble */
+  historicalWeight: 0.3,
+  /** category-specific shrinkage ratio */
+  categoryEbK: {
+    OPEN: 0.4,
+    "OBC-NCL": 0.62,
+    EWS: 0.87,
+    SC: 0.94,
+    ST: 1.79,
+  } as Record<string, number>,
+  defaultEbK: 0.8,
+  /** legacy empirical bayes shrinkage parameter */
+  empiricalBayesK: 2.0,
+  /** power-law sigma floor parameters */
+  heteroSigmaK: 0.3,
+  heteroSigmaGamma: 0.85,
+  heteroSigmaMin: 50,
+};
+
+export function categoryEbKSql(seatTypeCol: string): string {
+  return `CASE ${seatTypeCol}
+    WHEN 'OPEN' THEN 0.40
+    WHEN 'OBC-NCL' THEN 0.62
+    WHEN 'EWS' THEN 0.87
+    WHEN 'SC' THEN 0.94
+    WHEN 'ST' THEN 1.79
+    ELSE 0.80
+  END`;
+}
 
 export type CsabInstype = "NIT" | "CFI" | "IIIT";
 

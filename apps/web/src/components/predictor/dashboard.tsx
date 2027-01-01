@@ -4,7 +4,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   countClientHiddenLongShots,
   hasOnlyClientHiddenLongShots,
@@ -28,7 +28,12 @@ import {
 } from "@/lib/predictor-adapters";
 import { CollegeDetailSheet } from "./college-detail-sheet";
 import { EmptyState, ErrorState, LoadingState } from "./empty-state";
+import { preloadRoundProbabilityChartWhenIdle } from "./lazy-round-probability-chart";
 import { ResultsTable } from "./results-table";
+
+/** Stable identities so memos downstream are not invalidated by empty defaults. */
+const EMPTY_PROGRAMS: PredictorDisplayProgram[] = [];
+const EMPTY_WARNINGS: string[] = [];
 
 export function Dashboard() {
   const {
@@ -48,41 +53,103 @@ export function Dashboard() {
   );
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const programs = query.data?.programs ?? [];
+  const programs = query.data?.programs ?? EMPTY_PROGRAMS;
   const serverManaged = query.data?.resultMode === "server-paged";
-  const clientHiddenLongShots = serverManaged
-    ? 0
-    : countClientHiddenLongShots(programs, state.include_all);
-  const hasResults =
-    serverManaged ||
-    (programs.length > 0 &&
-      !hasOnlyClientHiddenLongShots(programs, state.include_all));
-  const metadata = withClientHiddenLongShotMetadata(
-    query.data?.jeeResult?.metadata,
-    clientHiddenLongShots,
+  const apiMetadata = query.data?.jeeResult?.metadata;
+  const apiFilters = apiMetadata?.active_filters;
+  const includeAll = state.include_all;
+  const predictorExamId = state.predictorExamId;
+  const warnings = query.data?.metadata.warnings ?? EMPTY_WARNINGS;
+
+  const clientHiddenLongShots = useMemo(
+    () =>
+      serverManaged ? 0 : countClientHiddenLongShots(programs, includeAll),
+    [serverManaged, programs, includeAll],
   );
-  const filteredPrograms = serverManaged
-    ? programs
-    : applyResultsSort(
-        applyResultsSearch(
-          applyResultsFilters(programs, filters, state.include_all),
-          searchQuery,
-        ),
-        sortBy,
-        query.data?.jeeResult?.metadata.active_filters,
-      );
+  const hasResults = useMemo(
+    () =>
+      serverManaged ||
+      (programs.length > 0 &&
+        !hasOnlyClientHiddenLongShots(programs, includeAll)),
+    [serverManaged, programs, includeAll],
+  );
+  // the detail sheet's chart module, fetched while idle so a first click finds it loaded
+  useEffect(() => {
+    if (hasResults) return preloadRoundProbabilityChartWhenIdle();
+  }, [hasResults]);
+  const metadata = useMemo(
+    () => withClientHiddenLongShotMetadata(apiMetadata, clientHiddenLongShots),
+    [apiMetadata, clientHiddenLongShots],
+  );
+  // filter -> search -> sort is the most expensive work on this screen, so it reruns only
+  // when its own inputs change, not on drawer or rank-input state
+  const filteredPrograms = useMemo(() => {
+    if (serverManaged) return programs;
+    return applyResultsSort(
+      applyResultsSearch(
+        applyResultsFilters(programs, filters, includeAll),
+        searchQuery,
+      ),
+      sortBy,
+      apiFilters,
+    );
+  }, [
+    serverManaged,
+    programs,
+    filters,
+    includeAll,
+    searchQuery,
+    sortBy,
+    apiFilters,
+  ]);
   const hasActiveResultControls =
     searchQuery.trim().length > 0 ||
     filters.instituteTypes.size > 0 ||
     filters.bands.size > 0;
 
   const selectedId = selected ? programKey(selected) : null;
+  const sortModes = useMemo(
+    () => supportedSortModes(predictorExamId),
+    [predictorExamId],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset drawer when the result identity changes
   useEffect(() => {
     setSheetOpen(false);
     setSelected(null);
   }, [state.exam, state.counselling, query.resultKey]);
+
+  // query.trigger/loadMore get a new identity on every render, so the handlers
+  // below read the newest render's values through a ref instead of closing over
+  // them — otherwise every memoised child would re-render on every keystroke.
+  const latestRef = useRef({ query, state, rankInputRef });
+  useEffect(() => {
+    latestRef.current = { query, state, rankInputRef };
+  });
+
+  const handleShowLongShots = useCallback(() => {
+    const latest = latestRef.current;
+    latest.state.setIncludeAll(true);
+    const flushedRank =
+      latest.rankInputRef.current?.flush() ?? latest.state.rank;
+    void latest.query.trigger(flushedRank, { include_all: true });
+  }, []);
+  const handleLoadMore = useCallback(() => {
+    void latestRef.current.query.loadMore();
+  }, []);
+  const handleSelect = useCallback((program: PredictorDisplayProgram) => {
+    setSelected(program);
+    setSheetOpen(true);
+  }, []);
+  const handleClearFilters = useCallback(() => {
+    setFilters(EMPTY_RESULTS_FILTERS);
+    setSearchQuery("");
+  }, [setFilters, setSearchQuery]);
+  const handleOpenSetup = useMemo(
+    () =>
+      isMobile && query.data === null ? () => setOpenMobile(true) : undefined,
+    [isMobile, query.data, setOpenMobile],
+  );
 
   const middle = renderMiddle({
     isLoading: query.isLoading,
@@ -92,13 +159,8 @@ export function Dashboard() {
     exam: state.exam,
     metadata,
     includeAll: state.include_all,
-    onShowLongShots: () => {
-      state.setIncludeAll(true);
-      const flushedRank = rankInputRef.current?.flush() ?? state.rank;
-      void query.trigger(flushedRank, { include_all: true });
-    },
-    onOpenSetup:
-      isMobile && query.data === null ? () => setOpenMobile(true) : undefined,
+    onShowLongShots: handleShowLongShots,
+    onOpenSetup: handleOpenSetup,
     programs,
     filteredPrograms,
     sortBy,
@@ -107,7 +169,7 @@ export function Dashboard() {
     onSearchChange: setSearchQuery,
     selectedId,
     provenance: query.provenance,
-    warnings: query.data?.metadata.warnings ?? [],
+    warnings,
     serverManaged,
     totalRows: query.data?.metadata.displayedPrograms ?? programs.length,
     isUpdating: query.isUpdating,
@@ -115,18 +177,10 @@ export function Dashboard() {
     hasNextPage: query.hasNextPage,
     isFetchingNextPage: query.isFetchingNextPage,
     nextPageError: query.nextPageError,
-    onLoadMore: () => {
-      void query.loadMore();
-    },
-    supportedSortModes: supportedSortModes(state.predictorExamId),
-    onSelect: (p) => {
-      setSelected(p);
-      setSheetOpen(true);
-    },
-    onClearFilters: () => {
-      setFilters(EMPTY_RESULTS_FILTERS);
-      setSearchQuery("");
-    },
+    onLoadMore: handleLoadMore,
+    supportedSortModes: sortModes,
+    onSelect: handleSelect,
+    onClearFilters: handleClearFilters,
     hasActiveFilters: hasActiveResultControls,
     hiddenRows: query.data?.metadata.hiddenPrograms ?? 0,
   });

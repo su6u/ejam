@@ -1,7 +1,7 @@
 "use client";
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import { ResultsScrollStatus } from "@/components/predictor/mht-cet/pagination-controls";
 import { programKey } from "@/components/predictor/program-key";
 import { ResultCard } from "@/components/predictor/result-card";
@@ -27,14 +27,25 @@ interface MhtCetVirtualResultsProps {
 const headerCellClass =
   "flex h-10 min-w-0 items-center px-2 text-left text-sm font-medium whitespace-nowrap text-foreground";
 
-export function MhtCetVirtualResults(props: MhtCetVirtualResultsProps) {
+/** Row heights are fixed by the table's h-12 / card layout — module-level so
+ * the virtualizer sees the same measurement options on every render. */
+const TABLE_ROW_HEIGHT = 48;
+const RESULT_CARD_HEIGHT = 132;
+const OVERSCAN_ROWS = 10;
+
+const estimateTableRow = () => TABLE_ROW_HEIGHT;
+const estimateResultCard = () => RESULT_CARD_HEIGHT;
+
+export const MhtCetVirtualResults = memo(function MhtCetVirtualResults(
+  props: MhtCetVirtualResultsProps,
+) {
   return (
     <>
       <MhtVirtualCards {...props} />
       <MhtVirtualTable {...props} />
     </>
   );
-}
+});
 
 function MhtVirtualTable({
   rows,
@@ -48,12 +59,17 @@ function MhtVirtualTable({
   onLoadMore,
 }: MhtCetVirtualResultsProps) {
   const scrollRef = useRef<HTMLElement>(null);
+  const getScrollElement = useCallback(() => scrollRef.current, []);
+  const getItemKey = useCallback(
+    (index: number) => programKey(rows[index]),
+    [rows],
+  );
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 48,
-    getItemKey: (index) => programKey(rows[index]),
-    overscan: 10,
+    getScrollElement,
+    estimateSize: estimateTableRow,
+    getItemKey,
+    overscan: OVERSCAN_ROWS,
   });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: result identity resets the scroll position
@@ -132,12 +148,17 @@ function MhtVirtualCards({
   onLoadMore,
 }: MhtCetVirtualResultsProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const getScrollElement = useCallback(() => scrollRef.current, []);
+  const getItemKey = useCallback(
+    (index: number) => programKey(rows[index]),
+    [rows],
+  );
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 132,
-    getItemKey: (index) => programKey(rows[index]),
-    overscan: 10,
+    getScrollElement,
+    estimateSize: estimateResultCard,
+    getItemKey,
+    overscan: OVERSCAN_ROWS,
   });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: result identity resets scroll and measurements

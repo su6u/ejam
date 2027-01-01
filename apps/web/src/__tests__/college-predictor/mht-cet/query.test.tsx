@@ -3,9 +3,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useMhtCetPagedQuery } from "@/hooks/predictor-query/mht-cet/use-mht-cet-query";
 import type { PredictorQueryOptions } from "@/hooks/predictor-query/types";
+import { loadPredictionDecoder } from "@/lib/predictor-adapters";
+
+// the page preloads the response decoder while idle; do the same so timings match
+beforeAll(async () => {
+  await loadPredictionDecoder();
+});
 
 const MHT_OPTIONS: PredictorQueryOptions = {
   predictorExamId: "mht-cet",

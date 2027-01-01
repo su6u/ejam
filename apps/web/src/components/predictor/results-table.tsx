@@ -5,7 +5,13 @@
 "use client";
 
 import type { PredictionProvenance } from "@ejam/data";
-import { useMemo } from "react";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import {
   resultsTableScrollClass,
   stickyGlassTableHeaderClass,
@@ -57,7 +63,7 @@ interface ResultsTableProps {
   warnings?: string[];
 }
 
-export function ResultsTable({
+export const ResultsTable = memo(function ResultsTable({
   rows,
   allRows,
   totalRows = allRows.length,
@@ -113,6 +119,7 @@ export function ResultsTable({
     ),
     [rows.length, allRows.length, totalRows, isFiltered, serverManaged],
   );
+  const handleLoadMore = useCallback(() => onLoadMore?.(), [onLoadMore]);
 
   return (
     <ResultsCardShell
@@ -166,7 +173,7 @@ export function ResultsTable({
           loadingMore={isFetchingNextPage}
           pageError={nextPageError}
           onSelect={onSelect}
-          onLoadMore={() => onLoadMore?.()}
+          onLoadMore={handleLoadMore}
         />
       ) : (
         <JeeResults rows={rows} selectedId={selectedId} onSelect={onSelect} />
@@ -182,6 +189,27 @@ export function ResultsTable({
       ) : null}
     </ResultsCardShell>
   );
+});
+
+/** tailwind `lg`: the card list below it, the table from it on */
+const LG_QUERY = "(min-width: 64rem)";
+const EMPTY_ROWS: PredictorDisplayProgram[] = [];
+
+function subscribeLg(onChange: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const mql = window.matchMedia(LG_QUERY);
+  mql.addEventListener("change", onChange);
+  return () => mql.removeEventListener("change", onChange);
+}
+
+function lgSnapshot(): boolean | null {
+  return typeof window.matchMedia === "function"
+    ? window.matchMedia(LG_QUERY).matches
+    : null;
+}
+
+function lgServerSnapshot(): boolean | null {
+  return null;
 }
 
 function JeeResults({
@@ -193,11 +221,18 @@ function JeeResults({
   selectedId: string | null;
   onSelect: (program: PredictorDisplayProgram) => void;
 }) {
+  // both layouts stay mounted and CSS picks one; the hidden one renders in a deferred,
+  // interruptible pass so new results paint with half the work. without matchMedia both
+  // render at once
+  const isLg = useSyncExternalStore(subscribeLg, lgSnapshot, lgServerSnapshot);
+  const deferredRows = useDeferredValue(rows, EMPTY_ROWS);
+  const cardRows = isLg === true ? deferredRows : rows;
+  const tableRows = isLg === false ? deferredRows : rows;
   return (
     <>
       <ResultsCardList
         className="lg:hidden"
-        rows={rows}
+        rows={cardRows}
         selectedId={selectedId}
         onSelect={onSelect}
       />
@@ -217,7 +252,7 @@ function JeeResults({
             </TableRow>
           </TableHeader>
           <TableBody className="[&_tr:first-child]:border-t-0">
-            {rows.map((row) => (
+            {tableRows.map((row) => (
               <ResultTableRow
                 key={row.key}
                 row={row}

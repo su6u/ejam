@@ -3,7 +3,7 @@
  * sidecars are written at index build time; cutoffs appear as linked provenance
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { resolveDataRoot } from "../data-root";
@@ -31,18 +31,39 @@ function dataRoot(): string {
   return resolveDataRoot();
 }
 
+/**
+ * every prediction response carries the sidecar, so it is parsed once per file version
+ * (path + mtime + size) instead of read, parsed and validated on every request
+ */
+const _sidecarCache = new Map<
+  string,
+  { version: string; lineage: IndexLineage | null }
+>();
+
 export function readIndexLineageSidecar(
   indexManifestPath: string,
 ): IndexLineage | null {
   const sidecarPath = indexManifestPath.replace(/\.parquet$/, ".lineage.json");
   const absolute = join(dataRoot(), sidecarPath);
-  if (!existsSync(absolute)) return null;
-  let raw: unknown;
+  let version: string;
   try {
-    raw = JSON.parse(readFileSync(absolute, "utf-8"));
+    const stat = statSync(absolute);
+    version = `${stat.mtimeMs}:${stat.size}`;
   } catch {
+    _sidecarCache.delete(absolute);
     return null;
   }
-  const parsed = IndexLineage.safeParse(raw);
-  return parsed.success ? parsed.data : null;
+  const cached = _sidecarCache.get(absolute);
+  if (cached && cached.version === version) return cached.lineage;
+  let lineage: IndexLineage | null = null;
+  try {
+    const parsed = IndexLineage.safeParse(
+      JSON.parse(readFileSync(absolute, "utf-8")),
+    );
+    lineage = parsed.success ? parsed.data : null;
+  } catch {
+    lineage = null;
+  }
+  _sidecarCache.set(absolute, { version, lineage });
+  return lineage;
 }

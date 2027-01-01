@@ -1,10 +1,11 @@
 import type * as React from "react";
-import * as RechartsPrimitive from "recharts";
+import type { DefaultLegendContentProps } from "recharts";
 import {
   getColorsCount,
   getPayloadConfigFromPayload,
   useChart,
 } from "@/components/evilcharts/ui/chart";
+import { Legend } from "@/lib/recharts-client";
 import { cn } from "@/lib/utils";
 
 type ChartLegendVariant =
@@ -34,7 +35,7 @@ function ChartLegendContent({
   isClickable?: boolean;
   onSelectChange?: (selected: string | null) => void;
   variant?: ChartLegendVariant;
-} & RechartsPrimitive.DefaultLegendContentProps) {
+} & DefaultLegendContentProps) {
   const { config } = useChart();
 
   if (!payload?.length) {
@@ -217,6 +218,6 @@ function getLegendOutlineStyle(
   };
 }
 
-const ChartLegend = RechartsPrimitive.Legend;
+const ChartLegend = Legend;
 
 export { ChartLegend, ChartLegendContent, type ChartLegendVariant };

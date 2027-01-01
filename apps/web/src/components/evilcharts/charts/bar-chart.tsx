@@ -12,15 +12,6 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  CartesianGrid,
-  Bar as RechartsBar,
-  BarChart as RechartsBarChart,
-  XAxis as RechartsXAxis,
-  YAxis as RechartsYAxis,
-  Rectangle,
-  ReferenceLine,
-} from "recharts";
 import type { RectRadius } from "recharts/types/shape/Rectangle";
 import {
   type BackgroundVariant,
@@ -49,6 +40,15 @@ import {
   type TooltipRoundness,
   type TooltipVariant,
 } from "@/components/evilcharts/ui/tooltip";
+import {
+  CartesianGrid,
+  Bar as RechartsBar,
+  BarChart as RechartsBarChart,
+  XAxis as RechartsXAxis,
+  YAxis as RechartsYAxis,
+  Rectangle,
+  ReferenceLine,
+} from "@/lib/recharts-client";
 
 // Constants
 const DEFAULT_BAR_RADIUS = 2;

@@ -9,25 +9,32 @@ import * as path from "node:path";
 import type { IndexLineage } from "@ejam/data/dependency-resolver";
 import { DATA_DIR } from "../lib/manifest.js";
 
-const SIDECARS = [
+const SIDECARS: Array<{
+  sidecar: string;
+  cutoffRoots: string[];
+}> = [
   {
     sidecar: "tools/college-predictor/josaa/predictor-index.lineage.json",
-    cutoffRoot: "datasets/engineering/jee/josaa/cutoffs",
+    cutoffRoots: ["datasets/engineering/jee/josaa/cutoffs"],
   },
   {
     sidecar: "tools/college-predictor/csab/predictor-index.lineage.json",
-    cutoffRoot: "datasets/engineering/jee/csab/cutoffs",
+    cutoffRoots: [
+      "datasets/engineering/jee/csab/cutoffs",
+      "datasets/engineering/jee/josaa/cutoffs",
+    ],
   },
   {
     sidecar:
       "tools/college-predictor/maharashtra-cap/predictor-index.lineage.json",
-    cutoffRoot: "datasets/engineering/mht-cet/maharashtra-cap/cutoffs",
+    cutoffRoots: ["datasets/engineering/mht-cet/maharashtra-cap/cutoffs"],
   },
-] as const;
+];
 
 function listCutoffParquets(cutoffRoot: string): string[] {
   const base = path.join(DATA_DIR, cutoffRoot);
   const out: string[] = [];
+  if (!fs.existsSync(base)) return out;
   for (const yearDir of fs
     .readdirSync(base)
     .filter((d) => d.startsWith("year="))) {
@@ -54,18 +61,25 @@ function sha256File(filePath: string): string {
   return crypto.createHash("sha256").update(data).digest("hex");
 }
 
-function verifySidecar(sidecarRel: string, cutoffRoot: string): string | null {
+function verifySidecar(
+  sidecarRel: string,
+  cutoffRoots: string[],
+): string | null {
   const absolute = path.join(DATA_DIR, sidecarRel);
   if (!fs.existsSync(absolute)) {
     return `missing sidecar: ${sidecarRel}`;
   }
-  if (!fs.existsSync(path.join(DATA_DIR, cutoffRoot))) {
-    return `${sidecarRel}: missing cutoff root ${cutoffRoot}`;
+  for (const root of cutoffRoots) {
+    if (!fs.existsSync(path.join(DATA_DIR, root))) {
+      return `${sidecarRel}: missing cutoff root ${root}`;
+    }
   }
   const lineage = JSON.parse(
     fs.readFileSync(absolute, "utf-8"),
   ) as IndexLineage;
-  const expected = listCutoffParquets(cutoffRoot);
+  const expected = cutoffRoots
+    .flatMap((root) => listCutoffParquets(root))
+    .sort();
   const actual = lineage.source_cutoffs.map((c) => c.path).sort();
   if (expected.length !== actual.length) {
     return `${sidecarRel}: expected ${expected.length} cutoffs, sidecar has ${actual.length}`;
@@ -108,14 +122,16 @@ function verifySidecar(sidecarRel: string, cutoffRoot: string): string | null {
 
 function main(): void {
   let failed = 0;
-  for (const { sidecar, cutoffRoot } of SIDECARS) {
+  for (const { sidecar, cutoffRoots } of SIDECARS) {
     const sidecarExists = fs.existsSync(path.join(DATA_DIR, sidecar));
-    const cutoffRootExists = fs.existsSync(path.join(DATA_DIR, cutoffRoot));
-    if (!sidecarExists && !cutoffRootExists) {
+    const allRootsExist = cutoffRoots.every((r) =>
+      fs.existsSync(path.join(DATA_DIR, r)),
+    );
+    if (!sidecarExists && !allRootsExist) {
       console.log(`- skipped ${sidecar} (dataset not present locally)`);
       continue;
     }
-    const err = verifySidecar(sidecar, cutoffRoot);
+    const err = verifySidecar(sidecar, cutoffRoots);
     if (err) {
       console.error(`✗ ${err}`);
       failed++;

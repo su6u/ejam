@@ -90,6 +90,26 @@ function buildStaticTricolorStyle(colors: string[]): React.CSSProperties {
   };
 }
 
+/** static linear gradient for 3+ colors */
+function buildStaticGradientStyle(colors: string[]): React.CSSProperties {
+  if (colors.length === 0) return {};
+  if (colors.length === 1) return { color: colors[0] };
+  if (colors.length === 3) return buildStaticTricolorStyle(colors);
+
+  const stops = colors
+    .map((color, index) => {
+      const pct = (index / (colors.length - 1)) * 100;
+      return `${color} ${pct}%`;
+    })
+    .join(", ");
+
+  return {
+    backgroundImage: `linear-gradient(110deg, ${stops})`,
+    backgroundSize: "100% 100%",
+    backgroundPosition: "center",
+  };
+}
+
 function buildMixedGradientStyle(colors: string[]): React.CSSProperties {
   const [primary, secondary, tertiary] = colors;
   if (!primary || !secondary || !tertiary) {
@@ -157,7 +177,7 @@ function MixedGradientText({
     () =>
       animate
         ? buildMixedGradientStyle(colors)
-        : buildStaticTricolorStyle(colors),
+        : buildStaticGradientStyle(colors),
     [colors, animate],
   );
 
@@ -172,11 +192,9 @@ function MixedGradientText({
           : undefined
       }
     >
-      {animate ? (
-        <span aria-hidden className="gradient-text-glow" style={gradientStyle}>
-          {children}
-        </span>
-      ) : null}
+      <span aria-hidden className="gradient-text-glow" style={gradientStyle}>
+        {children}
+      </span>
       <span className="gradient-text-fill" style={gradientStyle}>
         {children}
       </span>

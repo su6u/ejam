@@ -1,7 +1,7 @@
 import type { PredictorExamId } from "@/lib/predictor-adapters";
 
 export const RANK_LIMITS_DOC_URL =
-  "https://github.com/su6u/ejam/blob/main/docs/college-predictor/faqs/faqs.md#what-are-the-rank-limits";
+  "https://github.com/su6u/ejam/blob/main/docs/college-predictor/faq.md#what-are-the-rank-limits";
 
 export type RankValidationError =
   | { type: "empty" }

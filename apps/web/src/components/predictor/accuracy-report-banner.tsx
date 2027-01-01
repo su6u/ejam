@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 const STORAGE_KEY = "ejam:college-predictor:accuracy-banner-dismissed";
 
 const REPORT_HREF =
-  "https://github.com/su6u/ejam/blob/main/docs/college-predictor/nerd-stuff/2026-rounds-accuracy-report.md";
+  "https://github.com/su6u/ejam/blob/main/docs/college-predictor/technical/2026-rounds-accuracy-report.md";
 
 function readDismissed(): boolean {
   try {
@@ -62,7 +62,7 @@ export function AccuracyReportBanner({ className }: { className?: string }) {
     >
       <div className="flex items-start gap-2 px-2.5 py-2.5">
         <Image
-          src="/icons/banner.svg"
+          src="/icons/accuracy-report.svg"
           alt=""
           width={16}
           height={16}

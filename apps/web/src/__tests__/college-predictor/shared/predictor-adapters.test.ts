@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildJeePredictionRequest,
   buildMhtCetPredictionRequest,
-  decodePredictionSuccess,
   supportedSortModes,
 } from "@/lib/predictor-adapters";
+import { decodePredictionSuccess } from "@/lib/predictor-adapters/decode";
 
 const PROVENANCE = {
   exam_id: "mht-cet",

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/web/public/media/p-readme-logo.png" alt="ejam" width="600">
+  <img src="docs/assets/readme-logo.png" alt="ejam" width="600">
 </p>
 
 ---
@@ -24,18 +24,21 @@
 
 ## rant (#`^´)／
 
-Every tool for students online somehow manages to suck. Closed-source. Ads everywhere. "Buy this." "Buy that." Yeah buddy... no thank you.
+Somewhere along the way, helping students became a remarkably lucrative affair.
 
-And then comes the data collection. Like...
+Nearly every tool I came across was closed-source, littered with ads and perpetually trying to sell me something.
 
-**Alakh sir, do you really need my date of birth, phone-number, rank?**
+And then there's the rather intimate relationship these platforms wish to establish with you.
+
+**Alakh sir, do you really need my date of birth, phone number, and address??**
 
 Papa mummy ka bhi DOB dedu? Time of birth bhi chahiye kya? Blood group? Aadhaar bhi le lo sir. 😭
 
-<br>
+*oh my fucking god.*
 
-*oh my fucking god.* these sites squeeze students because they can. So tried to built what I wish existed.
-<br>
+I was under the impression that *I* was the one asking the questions.
+
+So I built what I wish existed.
 
 **For students. From students.**
 
@@ -49,57 +52,89 @@ Papa mummy ka bhi DOB dedu? Time of birth bhi chahiye kya? Blood group? Aadhaar 
 
 <br>
 
-A college predictor. It takes years of past JoSAA and CSAB closing ranks to estimate what you might actually get. Just a simple tool to save you some headache during counselling. (Will try to add more exams soon, but for now it's just JEE).
+A college predictor for JEE Main (JoSAA and CSAB), JEE Advanced and MHT-CET. Enter your rank and category, and it shows every program you could get with your chance of getting it by the last round.
 
 <br>
 
 ### how it works?
 
-two stages. first we chew through years of counselling data offline (duckdb, so the site stays fast). then when you type your rank, the live bit just reads that index and scores every seat.
+A model reads every JoSAA closing rank since 2016 and writes one row per seat pool with a guess for this year's closing rank and how unsure that guess is. During counselling it runs again after every round. When you enter your rank, the site scores those rows in a couple of milliseconds.
+
+A seat pool is one program for one category, quota and gender. IIT Bombay CSE for OBC-NCL female-only is one pool, and its OPEN gender-neutral seats are another.
+
+<br>
+
+#### 1. the forecast
+
+A pool's guess starts from its own past cutoffs, with recent years counting more. Every cutoff also drifts 4.29 % deeper a year, because JoSAA keeps adding seats (57,063 in 2023, 67,323 in 2026).
+
+Then the guess gets pulled toward the pool's siblings. The OPEN, OBC, SC, ST, EWS, PwD and female-only cutoffs of one branch rise and fall together, since they all track how badly students want that branch. λ sets how hard the pull is. It's refitted every season and capped at ±1 in log rank, about a factor of 2.7. A PwD pool has one or two seats, so its cutoff swings with whoever takes them, and it leans on its siblings the most.
+
+A program running for the first time gets its guess from its other pools, or from the same branch at similar institutes.
 
 <br>
 
 <p align="center">
-  <a href="docs/college-predictor/nerd-stuff/index-algorithms.md#predicted-closing-rank"><img src="apps/web/public/tools/p/formulas/r-predicted-closing-rank.svg" alt="[1] predicted closing rank" width="55%" style="vertical-align:middle"></a>
+  <img src="docs/assets/figures/forecast-point.svg" alt="ln c-hat = own + λ · clip(sib − own, ±1)" width="46%" style="vertical-align:middle">
   &nbsp;&nbsp;
-  <a href="docs/college-predictor/nerd-stuff/index-algorithms.md#sigma-floor"><img src="apps/web/public/tools/p/formulas/r-sigma-floor.svg" alt="[2] sigma floor" width="40%" style="vertical-align:middle"></a>
+  <img src="docs/assets/figures/sibling-pooling.svg" alt="sibling seat pools move together, and a PwD pool is pulled toward them" width="46%" style="vertical-align:middle">
 </p>
 
 <br>
 
-ok so basically... we already did the heavy lifting offline. took years of josaa/csab cutoffs, weighted recent years higher, trimmed out the covid outliers, and accounted for ranks drifting ~3% every year like they always do.
+#### 2. the chance
 
-[**[1]**](docs/college-predictor/nerd-stuff/index-algorithms.md#predicted-closing-rank) is just "where do we think it'll close this year". [**[2]**](docs/college-predictor/nerd-stuff/index-algorithms.md#sigma-floor) is "uhh how wrong could we be". if the old data looks weird we leave more space.
+ejam measures the gap between the guess ĉ and your rank r in log rank, so missing by 10 % means the same at rank 300 and at rank 30,000. The gap, divided by the pool's spread s, goes through a t(4) curve. It has fatter tails than a bell curve, because cutoffs sometimes jump way more than anyone expects. A rank equal to the guess gets 50 %.
+
+**Safe** is 85 % or more, **Iffy** is 40 % to 85 % and **Delulu** is 10 % to 40 %. Anything under 10 % stays hidden unless you turn on **Doesn't matter yaar**.
 
 <br>
 
 <p align="center">
-  <a href="docs/college-predictor/nerd-stuff/prediction-engine.md#single-round-probability"><img src="apps/web/public/tools/p/formulas/r-single-round-probability.svg" alt="[3] single-round probability" width="30%"></a>
+  <img src="docs/assets/figures/round-chance.svg" alt="P = F_t4((ln c-hat − ln r) / s)" width="46%" style="vertical-align:middle">
   &nbsp;&nbsp;
-  <a href="docs/college-predictor/nerd-stuff/prediction-engine.md#round-by-round-cumulative-chance"><img src="apps/web/public/tools/p/formulas/r-cumulative-probability.svg" alt="[4] cumulative probability" width="30%"></a>
-  &nbsp;&nbsp;
-  <a href="docs/college-predictor/nerd-stuff/balanced-ranking.md#composite-formula"><img src="apps/web/public/tools/p/formulas/r-balanced-score.svg" alt="[5] balanced score" width="30%"></a>
+  <img src="docs/assets/figures/rank-to-chance.svg" alt="your rank read off the chance curve, with the safe, iffy and delulu bands" width="46%" style="vertical-align:middle">
 </p>
 
 <br>
 
-now you enter your rank. [**[3]**](docs/college-predictor/nerd-stuff/prediction-engine.md#single-round-probability) is like... for one round, what's your chance. better rank = higher P.
+For a female candidate, JoSAA checks both the gender-neutral and the female-only seats of a program, so ejam shows the better of the two chances.
 
-but counselling has ~6 rounds. so [**[4]**](docs/college-predictor/nerd-stuff/prediction-engine.md#round-by-round-cumulative-chance) adds them up. didn't get it in round 1? maybe round 6 still works.
+<br>
 
-and please don't flex 99% on a branch nobody wants. so [**[5]**](docs/college-predictor/nerd-stuff/balanced-ranking.md#composite-formula) looks at the college and the branch too. a good nit at 70% should beat some random place at 95%.
+#### 3. the rounds and the sort
+
+JoSAA runs five to seven rounds, and a seat you get in one round stays yours unless you move up. So each round bar is the best chance up to that round, and the bars only go up. The bar at the last round the program usually appears in is the chance you see.
+
+Once a round is published, its closing rank c<sub>a</sub> is a fact. A rank at or better than c<sub>a</sub> is at 100 %. A rank past it needs the cutoff to rise. 25 % to 55 % of cutoffs never move again, so the chance drops to π right past c<sub>a</sub>, and the rest of the curve comes from how far cutoffs rose in the last five seasons.
 
 <br>
 
 <p align="center">
-  <img src="apps/web/public/tools/p/graphs/past-cutoffs-to-prediction.svg" alt="past cutoffs to prediction" width="46%" style="vertical-align:middle">
+  <img src="docs/assets/figures/nested-round-bars.svg" alt="each round bar is the best chance so far" width="46%" style="vertical-align:middle">
   &nbsp;&nbsp;
-  <img src="apps/web/public/tools/p/graphs/rank-to-chance.svg" alt="rank to chance" width="46%" style="vertical-align:middle">
+  <img src="docs/assets/figures/in-season-hurdle.svg" alt="the chance after a published round" width="46%" style="vertical-align:middle">
 </p>
 
 <br>
 
-to summarize up, look at the graphs. left shows how past cutoffs turn into this year's **pred**, with the ±σ whisker for uncertainty. right shows your rank r on the chance curve pull across for P, and **Safe** / **Iffy** / **Delulu** are just labels for that number.
+Then your list gets sorted. A 99 % seat in a branch you'd never pick shouldn't sit at the top, so the default sort multiplies your chance by an institute score and a branch score. A good NIT's CSE seat at 70 % scores 0.53 and beats an unknown college's CSE seat at 95 %, which scores 0.38. **Best chance** sorts by the chance alone.
+
+<br>
+
+<p align="center">
+  <img src="docs/assets/figures/balanced-score.svg" alt="score = I/100 · B/100 · P" width="46%" style="vertical-align:middle">
+  &nbsp;&nbsp;
+  <img src="docs/assets/figures/balanced-sort.svg" alt="score contours over chance and quality, where the NIT at 70 % beats the unknown college at 95 %" width="46%" style="vertical-align:middle">
+</p>
+
+<br>
+
+#### 4. CSAB and MHT-CET
+
+CSAB fills the seats JoSAA leaves empty, so it gets its own forecast. 70 % comes from the program's final JoSAA cutoff and 30 % from CSAB's own last two seasons.
+
+MHT-CET has no curve. Your chance is the share of past forecast misses under which the cutoff would still reach your rank.
 
 <br>
 
@@ -113,13 +148,13 @@ flowchart LR
     classDef output fill:#0A0A0A,stroke:#FFF,stroke-width:2px,color:#FFF,rx:15px,ry:15px;
 
     subgraph Offline [ Offline Build ]
-        Data[(Past JoSAA/CSAB)]:::data -->|Crunch| Index[DuckDB Index]:::engine
+        Data[(Past cutoffs)]:::data -->|Forecast| Index[Predictor Index]:::engine
     end
 
     subgraph Live ["Live Predictor&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
         User[/Your Rank Input/]:::data -.-> Engine{Prediction Engine}:::engine
         Index ==> Engine
-        Engine -->|Calculate 6 Rounds| Out([Safe / Iffy / Delulu]):::output
+        Engine -->|Round bars + final chance| Out([Safe / Iffy / Delulu]):::output
     end
 ```
 
@@ -144,10 +179,10 @@ flowchart LR
 ## sponsors /ᐠ. ｡.ᐟ\ᵐᵉᵒʷˎˊ˗
 
 <p align="center">
-  <a href="https://github.com/sponsors/su6u"><img src="apps/web/public/media/sponser.png" alt="No sponsors yet" width="30%"></a>
+  <a href="https://github.com/sponsors/su6u"><img src="docs/assets/sponsor.png" alt="No sponsors yet" width="30%"></a>
 </p>
 
-Hosting servers and crunching this much data isn't exactly free. If you found these tools useful and want to help keep it running, consider sponsoring. sponsorships go directly toward covering server costs and keeping the site completely ad-free.
+Sponsorships keep the site alive. If you're a student, pretend you never saw this :)
 
 <p align="center">
   <a href="https://github.com/sponsors/su6u"><code><b>Sponsor the project 💖</b></code></a>
