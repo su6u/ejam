@@ -14,20 +14,20 @@ export const EXAM_LOGO_ASSET_PX = 72;
 
 export const EXAM_LOGOS = {
   "jee-main": {
-    webp: "/exams/jee_main.webp",
-    fallback: "/exams/jee_main.webp",
+    webp: "/exams/jee-main.webp",
+    fallback: "/exams/jee-main.webp",
   },
   "jee-advanced": {
-    webp: "/exams/jee_adv.webp",
-    fallback: "/exams/jee_adv.webp",
+    webp: "/exams/jee-advanced.webp",
+    fallback: "/exams/jee-advanced.webp",
   },
   "mht-cet": {
-    webp: "/exams/mht_cet.webp",
-    fallback: "/exams/mht_cet.webp",
+    webp: "/exams/mht-cet.webp",
+    fallback: "/exams/mht-cet.webp",
   },
   bitsat: {
-    webp: "/exams/bitsat-72.webp",
-    fallback: "/exams/bitsat-72.webp",
+    webp: "/exams/bitsat.webp",
+    fallback: "/exams/bitsat.webp",
   },
 } as const satisfies Record<string, StaticImageSource>;
 
