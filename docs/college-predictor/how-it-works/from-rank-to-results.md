@@ -1,65 +1,60 @@
-# from rank to results
+# From rank to results
 
-every row you see is one **seat pool**: institute + branch + seat type + quota + gender. all we're really asking is, at your rank, how often did someone like you actually land that seat in past years, nudged forward to this cycle?
+Every row is one seat pool, an institute's program with one seat type, quota and gender. The chance on the row is the probability that the student's rank is within that pool's closing rank after the final round of this season. On 2022-2026 backtests, rows shown as Safe were reached 96.2 % of the time, Iffy rows 63.2 % and Delulu rows 19.6 %.
 
-## the index row (built offline)
+## The index row
 
-before you ever hit predict, the index builder already did the boring part:
+The heavy work happens before anyone opens the site. An offline builder reads every past closing rank and writes one row per seat pool with two numbers, a forecast of where the pool closes this season and how wide the uncertainty around it is. The forecast uses the pool's own history, the other seat pools of the same program, and for new programs the institute and the branch. The live API reads the row and does the arithmetic.
 
-- weighted a bunch of years of opening/closing ranks per round
-- projected a **predicted closing rank** for this cycle (trend + how the pool shifts on josaa)
-- saved per-round means and a **fill round** (the point where the seat basically stopped moving)
-- set $\sigma_{\mathrm{eff}}$, the uncertainty width, wider when there just isn't much data
+The builder is described in [index algorithms](../technical/index-algorithms.md).
 
-the live api doesn't redo any of this. it grabs the row and runs the probability math.
+## The chance
 
-## your chance per round
+The engine puts the student's rank $r$ on the pool's forecast curve. With $\hat{c}$ the forecast closing rank and $s$ the uncertainty in log rank,
 
-for each round up to `fill_round`, we line up your rank against the predicted closing rank and treat it like a normal curve:
+$$
+P = F_{t_4}\!\left(\frac{\ln \hat{c} - \ln r}{s}\right)
+$$
 
-<p align="center">
-  <img src="../../../apps/web/public/tools/p/formulas/single-round-probability.svg" alt="single-round probability" width="45%">
-</p>
+A rank equal to the forecast gives 50 %. A better rank (a smaller number) gives more, and a pool with a wide uncertainty moves more slowly from 100 % to 0 %. $F_{t_4}$ is a t distribution with four degrees of freedom, whose tails are heavier than a normal curve's, because closing ranks sometimes jump.
 
-better rank (lower $r$) → higher $P_i$. same rank → around 50%.
+MHT-CET rows use no fitted curve. Their chance is the share of past forecast errors under which the pool's latest closing rank would still admit the rank.
 
-then all the rounds get squished into one headline **chance** (average cumulative probability through `fill_round`). the little round bars in the table are just that story drawn out.
+The headline chance is the chance of being admitted by the final round, the last round bar.
 
-full formulas: [prediction engine](../nerd-stuff/prediction-engine.md).
+## The round bars
 
-## the bands
+The bars show the chance of being admitted by round 1, by round 2 and so on. A seat held in one round is kept in the next unless the student moves up, so the bars never go down, and the last active bar is the headline chance. After the round where a program usually stops moving, the later bars stay at the final chance.
 
-bands are just so you can scan fast. the cutoffs are fixed in code:
+During counselling the index is rebuilt after each published round. A round already published is known, so its bar is 100 % if the rank is within that round's closing rank and 0 % if it is not. Only the rounds still to come carry uncertainty. In 2026, 71 % of forecasts were within 20 % of the real final cutoff before counselling, 87 % after round 1 and 97 % after round 2.
 
-| band | threshold | meaning |
+## The bands
+
+| band | chance | reading |
 | --- | --- | --- |
-| **safe** | $P \geq 0.85$ | high chance at this rank |
-| **iffy** | $0.40 \leq P < 0.85$ | possible, but not locked |
-| **delulu** | $0.10 \leq P < 0.40$ | low chance, long shot |
-| **doesn't matter yaar** | $P < 0.10$ | very low chance, hidden by default |
+| Safe | 85 % or more | high chance at this rank |
+| Iffy | 40 % to 85 % | possible, not locked |
+| Delulu | 10 % to 40 % | a long shot |
+| Doesn't matter yaar | under 10 % | hidden by default |
 
-under 10% is hidden until you flip **Doesn't matter yaar → Show** in the filters (same thing as `include_all=true` in the url/api).
+The filter **Doesn't matter yaar → Show** brings back the rows under 10 %. The URL and API parameter is `include_all=true`.
 
-## the closing rank column
+## The closing rank column
 
-**predicted closing rank** ($\hat{c}$) is our guess for where the seat closes this year. **chance** just compares your rank $r$ to that guess using $\sigma_{\mathrm{eff}}$.
+The predicted closing rank is where the forecast puts the pool's final closing rank, the rank with a 50 % chance. It is not last year's cutoff. For a female-only row it is the larger of the female-only and gender-neutral forecasts, because a female candidate is considered for both pools.
 
-## sorting
+## Sorting
 
-default is **balanced**: institute quality $\times$ branch tier $\times$ chance. you can also sort by best chance, closing rank, or institute id. the sidebar filters (institute type, band) work on the client, so nothing re-runs the engine.
+The default sort is balanced, institute score times branch score times chance, described in [balanced ranking](../technical/balanced-ranking.md). The other sorts are best chance, closing rank and institute. MHT-CET has no balanced sort. Filters and sorts run in the browser on the result already loaded.
 
-balanced formula: [balanced ranking](../nerd-stuff/balanced-ranking.md).
+## Data quality
 
-## data quality
-
-every row carries a quality tag based on how many years of history backed it:
-
-| tag | years | trust |
+| tag | years of history | reading |
 | --- | --- | --- |
-| `sufficient` | 3+ | steadier |
-| `inferred` | 2 | more shaky |
-| `pooled` | 1 | widest sigma, treat as rough |
+| `sufficient` | 3 or more | the steadiest forecasts |
+| `inferred` | 2 | noisier |
+| `pooled` | 0 or 1 | leans on the program's other pools or on similar programs, with a wider uncertainty |
 
-open the detail panel on a row for the tag and the round chart before you trust a number too much.
+The detail panel shows the tag and the round chart. A program new this season gets a forecast from its other seat pools or from the same branch at similar institutes, with a wider uncertainty.
 
-**back:** [getting started](../learn/getting-started.md)
+[Back to getting started](../learn/getting-started.md)

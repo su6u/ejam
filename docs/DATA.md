@@ -1,159 +1,87 @@
-# Data release guide
+# Data
 
-All counselling data lives as versioned parquet under `data/`, pinned by a catalog release. When you run the predictor, the response includes `provenance.manifest_version`, `provenance.datasets_used` (each entry is `loaded` or `linked`), and optional `index_lineage` from the index sidecar so you can see what cutoffs built the index.
+All counselling data lives as parquet under `data/`, and git tracks none of the parquet. Each catalog release in `data/catalog/releases/vX.Y.Z.json` pins every file by path, sha256 and size, and the files themselves ship as `data-X.Y.Z.tar.gz` on GitHub Releases. Every API response names the catalog version it used and the datasets behind the prediction.
 
-Read [NOTICE](../NOTICE) before touching datasets. Official JoSAA / CSAB / NTA data stays their property; this repo only ships processed copies for convenience.
+The official data stays the property of NTA, JoSAA, CSAB and the Maharashtra CET Cell. This repo ships processed copies. Read [NOTICE](../NOTICE) before touching datasets.
 
-<br>
+## What is in `data/`
 
-## What's in `data/`
+| dataset | path | used by |
+| --- | --- | --- |
+| JoSAA cutoffs, 2016-2026 | `datasets/engineering/jee/josaa/cutoffs/year=YYYY/round=R/cutoffs.parquet` | the JoSAA index build |
+| CSAB cutoffs, 2021-2026 | `datasets/engineering/jee/csab/cutoffs/year=YYYY/round=R/cutoffs.parquet` | the CSAB index build |
+| JoSAA seat matrices, 2023-2025 | `datasets/engineering/jee/josaa/seat-matrix/year=YYYY/seat-matrix.parquet` | the JoSAA build, when a matrix exists for the prediction year |
+| CSAB seat matrices, 2023-2025 | `datasets/engineering/jee/csab/seat-matrix/year=YYYY/seat-matrix.parquet` | reference only, no build reads them |
+| MHT-CET cutoffs, 2024-2025 | `datasets/engineering/mht-cet/maharashtra-cap/cutoffs/year=YYYY/round=R/cutoffs.parquet` | the MHT-CET index build |
+| predictor indexes | `tools/college-predictor/{josaa,csab,maharashtra-cap}/predictor-index.parquet` | the live API |
+| index lineage | `tools/college-predictor/*/predictor-index.lineage.json` | provenance, the cutoff files each index was built from |
+| institute and program registry | `reference/engineering/{institutes,programs}.json` | state and name lookups, NIRF ranks |
+| MHT-CET reference | `reference/engineering/mht-cet/` | seat pools, allocation rules, model configuration |
+| exam configuration | `reference/taxonomy/` | each exam's categories, quotas and data dependencies |
+| official sources | `sources/engineering/{jee,mht-cet}.json` | source attribution |
 
-| Dataset | Path pattern | Used by |
-|---------|--------------|---------|
-| Cutoffs | `data/datasets/engineering/jee/{josaa|csab}/cutoffs/year=YYYY/round=R/cutoffs.parquet` | Index build (linked in provenance via sidecar) |
-| Seat matrix | `data/datasets/engineering/jee/josaa/seat-matrix/year=YYYY/seat-matrix.parquet` | Reference / transparency only; **not** loaded by the prediction runtime |
-| Predictor index | `data/tools/college-predictor/josaa/predictor-index.parquet` | JEE Main, JEE Advanced |
-| CSAB index | `data/tools/college-predictor/csab/predictor-index.parquet` | CSAB |
-| Index lineage | `data/tools/college-predictor/*/predictor-index.lineage.json` | Maps each index to cutoff files consumed at build time |
-| Registry | `data/reference/engineering/{institutes,programs}.json` | Institute and program metadata; update when new ids show up in cutoffs |
+Paths in the table and in catalog releases omit the `data/` prefix. The registry lists 142 institutes and 223 programs. Row schemas are in `packages/data/src/schema.ts` and `packages/data/src/mht-cet/schema.ts`.
 
-Schemas: `packages/data/src/schema.ts` (`CutoffRow`, `SeatMatrixRow`). Official source URLs: `data/sources/engineering/jee.json`.
+At request time the API loads only the predictor index. It reads the exam's `data_dependencies` from `reference/taxonomy/exams/<exam>.yaml`, resolves them against the highest catalog release, checks the index's sha256 and then reads it. Cutoff files appear in the response as linked provenance through the lineage sidecar.
 
-<br>
-
-## Attribution
-
-Personal hobby project. I don't own the counselling or exam data; it's compiled from public NTA, JoSAA, and CSAB releases. See [NOTICE](../NOTICE). Always verify on official portals before making decisions.
-
-<br>
-
-## Get Data Locally
-
-Parquet files under `data/` do not ship in git. Git tracks catalog releases, reference/config metadata, and source attribution; release payloads live in GitHub Releases.
+## Getting the data
 
 ```bash
 pnpm data:fetch --download
 ```
 
-`--download` pulls the tarball from the GitHub Release tagged `data-{version}` and verifies every catalog checksum. Override with `EJAM_DATA_RELEASE_URL` if needed.
+`data:fetch` verifies every file of a catalog release against its sha256. It uses the highest version in `data/catalog/releases/`, or the one given by `--version=vX.Y.Z` or `EJAM_MANIFEST_VERSION`. With `--download` it first pulls `data-X.Y.Z.tar.gz` from the `su6u/ejam` releases and extracts it into `data/`. `EJAM_DATA_REPO`, `EJAM_DATA_RELEASE_TAG` and `EJAM_DATA_RELEASE_URL` override the download location.
 
-If you already have local data and only want to verify it:
+## Building the indexes
 
-```bash
-pnpm data:fetch
-```
+| index | command | notes |
+| --- | --- | --- |
+| JoSAA | `pnpm build:predictor-index` | runs `packages/predictor-model` through uv, so uv must be on PATH |
+| CSAB | `pnpm build:csab-index` | DuckDB SQL in `packages/data-cli` |
+| MHT-CET | `pnpm mht-cet:build-index` | after `pnpm mht-cet:normalize` when the extracted cutoffs change |
 
-<br>
+The JoSAA build reads these environment variables.
+
+| variable | effect |
+| --- | --- |
+| `EJAM_PREDICTION_YEAR` | the season to forecast, otherwise the calendar year until August and the next year from September |
+| `EJAM_JOSAA_MODEL` | `v5` by default, `v4` builds the legacy DuckDB index |
+| `EJAM_JOSAA_ROUNDS` | the announced number of rounds for the season, otherwise the schedule or last season's count |
+| `EJAM_POOL_SHIFT_PCT` | v4 only, the yearly drift |
+
+Each build writes a lineage sidecar next to the index. When the prediction year's seat matrix exists, the JoSAA build passes it to the model, which publishes programs listed in it. The matrix can only add programs, so a matrix whose program slugs differ from the cutoffs' drops programs without an error. Check how many of its programs match the cutoffs before building with it.
+
+## During counselling
+
+After each JoSAA round, add `year=T/round=k/cutoffs.parquet`, rebuild the JoSAA index and publish a data release. The index then carries the in-season laws described in [index algorithms](college-predictor/technical/index-algorithms.md#the-in-season-nowcast). The CSAB index has no in-season update.
 
 ## Adding data
 
-Git tracks catalog releases, reference/config metadata, and source attribution. Parquet payloads live in GitHub Releases as `data-X.Y.Z.tar.gz`, pinned by `data/catalog/releases/vX.Y.Z.json`. Local dev, CI, and Vercel all hydrate `data/` with `pnpm data:fetch --download`.
+Only official cutoffs go in, with the JoSAA, CSAB or CET Cell URL cited in the PR. A new source also goes into `data/sources/engineering/jee.json` or `mht-cet.json`. No fabricated cutoffs and no files that cannot be redistributed.
 
-Official cutoffs only. Cite the JoSAA OR/CR or CSAB notice URL in your PR. If it's a new source, add it to `data/sources/engineering/jee.json`. No fabricated cutoffs, no paywalled PDFs you can't redistribute. Seat matrix is optional registry data; the predictor does not load it at runtime.
-
-### Where to put files
-
-Follow the path patterns in the table above. Examples:
-
-```text
-data/datasets/engineering/jee/josaa/cutoffs/year=2026/round=1/cutoffs.parquet
-data/datasets/engineering/jee/csab/cutoffs/year=2026/round=1/cutoffs.parquet
-data/datasets/engineering/jee/josaa/seat-matrix/year=2026/seat-matrix.parquet
-```
-
-Index outputs land in `data/tools/college-predictor/` after you run the build commands below — don't hand-edit those unless you know what you're doing.
-
-### What goes in git
-
-| Commit in PR | Keep local only |
-|--------------|-----------------|
-| `data/catalog/releases/vX.Y.Z.json` | `data/datasets/**/*.parquet` |
-| `data/reference/**` (if institute/program ids changed) | `data/tools/**/*.parquet` |
-| `data/sources/engineering/jee.json` (if sources changed) | `data/tools/**/*.lineage.json` |
-| docs, if you touched them | anything under `_cache/` or `_scratch/` |
-
-Parquet files stay on disk for your build but are gitignored. The catalog checksums are how CI and other machines get the same bytes from the release tarball.
-
-### Contributor steps
-
-1. **Start from current data**
+1. Start from the current release with `pnpm data:fetch --download`.
+2. Add or fix parquet files at the paths above. New institute or program ids go into `data/reference/engineering/`.
+3. Rebuild the indexes whose history changed.
+4. Create a catalog release with `pnpm generate:manifest --version=vX.Y.Z`. It inherits the latest release, so a partial local checkout cannot drop files that were published before. `--base-version=vX.Y.Z` starts from another release, and `--replace` writes a full replacement instead.
+5. Verify.
 
    ```bash
-   pnpm data:fetch --download
-   ```
-
-2. **Add or fix parquets** from official sources at the paths above.
-
-3. **Update metadata** when needed — new ids in `data/reference/engineering/`, new URLs in `data/sources/engineering/jee.json`.
-
-4. **Rebuild indices** if cutoff history changed:
-
-   ```bash
-   pnpm build:predictor-index
-   pnpm build:csab-index
-   ```
-
-5. **Bump the catalog release** — pick a new semver, e.g. `v0.2.0`:
-
-   ```bash
-   pnpm generate:manifest --version=v0.2.0
-   ```
-
-   Manifest generation inherits the latest catalog by default, so a partial
-   local dataset checkout cannot silently remove previously published paths.
-   Use `--base-version=vX.Y.Z` to select a different base. Use `--replace`
-   only for an intentional full replacement; it cannot be combined with
-   `--base-version`.
-
-6. **Verify locally**:
-
-   ```bash
-   pnpm data:fetch --version=v0.2.0
+   pnpm data:fetch --version=vX.Y.Z
    pnpm verify:index-lineage
    pnpm validate:data
    pnpm --filter @ejam/data test
    ```
 
-   Changed index hyperparams? Review [backtest.md](college-predictor/nerd-stuff/backtest.md) (the old `pnpm backtest` CLI was removed — do not invent cutoffs; re-validate with `pnpm verify:index-lineage` + `pnpm --filter @ejam/data test`).
+6. Package and publish the tarball with `pnpm package:data-release --version=vX.Y.Z` and `pnpm publish:data-release -- --version=vX.Y.Z`. Pushing the tag `data-X.Y.Z` runs the release verification workflow.
+7. Open a PR with the catalog release, reference changes and source attribution. The parquet files stay out of git, because the catalog already lists every path and sha256.
 
-7. **Open a PR** with catalog release + reference + source attribution only. Mention the official source URL(s) in the PR description. You don't need to attach parquets — the catalog lists every file path and sha256.
+| commit in the PR | keep local |
+| --- | --- |
+| `data/catalog/releases/vX.Y.Z.json` | `data/datasets/**/*.parquet` |
+| `data/reference/**` when ids changed | `data/tools/**/*.parquet` |
+| `data/sources/engineering/*.json` when sources changed | `data/tools/**/*.lineage.json` |
+| docs you touched | `_cache/` and `_scratch/` |
 
-<br>
+## Deployment
 
-## Build and verify
-
-Quick reference — full walkthrough in [Adding data](#adding-data):
-
-```bash
-pnpm build:predictor-index    # JoSAA -> data/tools/college-predictor/josaa/predictor-index.parquet + .lineage.json
-pnpm build:csab-index         # CSAB -> data/tools/college-predictor/csab/predictor-index.parquet + .lineage.json
-pnpm generate:manifest --version=vX.Y.Z
-pnpm data:fetch --version=vX.Y.Z
-pnpm verify:index-lineage
-pnpm validate:data
-```
-
-Changed index hyperparams? See [backtest.md](college-predictor/nerd-stuff/backtest.md) — the old `pnpm backtest` CLI was removed.
-
-<br>
-
-## Catalog release format
-
-Canonical file: `data/catalog/releases/v*.json`
-
-```json
-{
-  "version": "v0.1.0",
-  "generated_at": "2026-04-26T18:35:55Z",
-  "git_sha": "abc1234",
-  "datasets": [
-    {
-      "path": "datasets/engineering/jee/josaa/cutoffs/year=2025/round=1/cutoffs.parquet",
-      "sha256": "...",
-      "bytes": 81938
-    }
-  ]
-}
-```
-
-Paths omit the `data/` prefix. Deploy gating needs `predictor_index` in the catalog release; cutoffs are checksum-validated and linked at runtime through index lineage sidecars.
+The Vercel build runs `pnpm data:fetch --download`, copies `data/` into `apps/web/data` and builds the web app, and `next.config.ts` traces that folder into the predict function. A missing data file shows up as a 503 or 500 from the API at runtime, not as a build error.
