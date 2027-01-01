@@ -696,6 +696,27 @@ function computeInSeasonRoundProbs(
   return result;
 }
 
+const GENDER_NEUTRAL = "Gender-Neutral";
+
+/** a female-only row and its gender-neutral sibling share program, seat type and quota */
+function siblingKey(row: CollegePredictorIndexRow): string {
+  return `${row.institute_id}|${row.program_id}|${row.degree}|${row.duration_years}|${row.seat_type}|${row.quota}`;
+}
+
+/**
+ * a female candidate is also considered for the gender-neutral seats of the same program, so
+ * "admitted by round j" is the union of the two pools' events: the larger bar of each round,
+ * kept cumulative. without it a published round reads 0 % for a student the gender-neutral
+ * cutoff admitted
+ */
+function unionRoundProbs(own: number[], neutral: number[]): number[] {
+  let cumProb = 0;
+  return own.map((p, i) => {
+    cumProb = Math.max(cumProb, p, neutral[i] ?? 0);
+    return cumProb;
+  });
+}
+
 /** the headline chance: admitted by the final round, i.e. the last active round bar */
 export function computeHeadlineProbability(
   roundProbs: number[],
@@ -749,11 +770,35 @@ export function predictPrograms(opts: {
       row.gender === opts.gender,
   );
   const filtered = applyCollegePredictorFilters(matching, opts.filters);
+  // v5 only: legacy rows keep their own-pool bars
+  const neutralSiblings =
+    opts.gender === GENDER_NEUTRAL
+      ? null
+      : new Map(
+          opts.indexRows
+            .filter(
+              (row) =>
+                row.gender === GENDER_NEUTRAL &&
+                row.seat_type === seatType &&
+                (opts.quota === undefined || row.quota === opts.quota) &&
+                hasLogScale(row),
+            )
+            .map((row) => [siblingKey(row), row]),
+        );
 
   const allPredictions: ProgramPrediction[] = [];
 
   for (const row of filtered) {
-    const roundProbs = computeRoundProbs(opts.studentRank, row);
+    let roundProbs = computeRoundProbs(opts.studentRank, row);
+    const sibling = hasLogScale(row)
+      ? neutralSiblings?.get(siblingKey(row))
+      : undefined;
+    if (sibling) {
+      roundProbs = unionRoundProbs(
+        roundProbs,
+        computeRoundProbs(opts.studentRank, sibling),
+      );
+    }
     const probability = computeHeadlineProbability(roundProbs, row.fill_round);
 
     allPredictions.push({

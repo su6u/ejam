@@ -558,6 +558,39 @@ describe("in-season rows: published rounds are known, rounds to come follow a dr
     const cold = makeRow({ log_scale: 0.18, anchor_round: null });
     expect(computeFinalProbability(1000, cold)).toBeCloseTo(0.5, 10);
   });
+
+  it("female round bars count the gender-neutral pool's published rounds too", () => {
+    const FEMALE = "Female-only (including Supernumerary)";
+    const female = {
+      ...inSeason,
+      gender: FEMALE,
+      round1_mean: 700,
+      round2_mean: 800,
+      anchor_closing_rank: 800,
+    };
+    const neutral = { ...inSeason };
+    const other = { ...inSeason, program_id: "other-prog" };
+    const predict = (rows: CollegePredictorIndexRow[]) =>
+      predictPrograms({
+        indexRows: rows,
+        studentRank: 960,
+        seatType: "OPEN",
+        quota: "AI",
+        gender: FEMALE,
+        includeAll: true,
+      }).programs[0]?.round_probs;
+    // rank 960: beyond the female pool's 700 / 800, within the neutral 950 (no) / 1000 (yes)
+    const alone = predict([female, other]);
+    expect(alone?.slice(0, 2)).toEqual([0, 0]);
+    const paired = predict([female, neutral, other]);
+    expect(paired?.slice(0, 2)).toEqual([0, 1]);
+    for (let i = 2; i < 6; i++) expect(paired?.[i]).toBe(1);
+    // a legacy (rank-space) female row keeps its own bars
+    const legacyRow = { ...female, log_scale: undefined, drift_pi: undefined };
+    expect(predict([legacyRow, neutral])).toEqual(
+      computeRoundProbs(960, legacyRow),
+    );
+  });
 });
 
 describe("computeAverageRoundProbability", () => {
