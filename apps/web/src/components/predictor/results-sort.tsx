@@ -10,13 +10,17 @@ const SORT_OPTIONS: Array<{
   label: string;
   iconSrc: string;
 }> = [
-  { id: "balanced", label: "Balanced", iconSrc: "/icons/balance.svg" },
-  { id: "chance", label: "Best chance", iconSrc: "/icons/stars.svg" },
-  { id: "closing-rank", label: "Closing rank", iconSrc: "/icons/rank.svg" },
+  { id: "balanced", label: "Balanced", iconSrc: "/icons/sort-balanced.svg" },
+  { id: "chance", label: "Best chance", iconSrc: "/icons/sort-chance.svg" },
+  {
+    id: "closing-rank",
+    label: "Closing rank",
+    iconSrc: "/icons/sort-closing-rank.svg",
+  },
   {
     id: "institute",
     label: "Alphabetical",
-    iconSrc: "/icons/alphabetical-sorting.svg",
+    iconSrc: "/icons/sort-alphabetical.svg",
   },
 ];
 

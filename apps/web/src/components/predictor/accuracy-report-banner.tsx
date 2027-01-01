@@ -62,7 +62,7 @@ export function AccuracyReportBanner({ className }: { className?: string }) {
     >
       <div className="flex items-start gap-2 px-2.5 py-2.5">
         <Image
-          src="/icons/banner.svg"
+          src="/icons/accuracy-report.svg"
           alt=""
           width={16}
           height={16}
