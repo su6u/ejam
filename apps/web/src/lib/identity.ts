@@ -19,7 +19,7 @@ export const ejamIdentity: AppIdentity = {
 };
 
 export const collegePredictorIdentity: AppIdentity = {
-  logoSrc: "/identity/p-logo.png",
+  logoSrc: "/identity/college-predictor-logo.png",
   logoWidth: 708,
   logoHeight: 94,
   logoDisplayClass: "h-[22px]",
