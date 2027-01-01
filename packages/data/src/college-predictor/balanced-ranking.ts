@@ -1,6 +1,5 @@
 /**
- * Balanced ranking — institute quality × branch desirability × chance.
- * See CONTEXT.md for product definitions.
+ * balanced ranking: institute quality x branch desirability x chance
  */
 
 import type { CollegePredictorFilters, ProgramPrediction } from "./engine";

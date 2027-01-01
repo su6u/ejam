@@ -12,10 +12,15 @@ import {
   centeredSkewedStudentT4CDF,
   classifyBand,
   computeAverageRoundProbability,
+  computeDriftProbability,
+  computeFinalProbability,
+  computeHeadlineProbability,
+  computeLogProbability,
   computeProbability,
   computeRoundProbs,
   DEFAULT_SKEWNESS_GAMMA,
   DELULU_BAND_MIN_PROBABILITY,
+  effectiveClosingRank,
   evaluateSafetyCushion,
   normalCDF,
   type ProgramPrediction,
@@ -318,6 +323,240 @@ describe("computeRoundProbs", () => {
     expect(round2).toBeDefined();
     if (round2 === undefined) return;
     expect(probs[2]).toBeCloseTo(round2, 4);
+  });
+});
+
+describe("computeLogProbability", () => {
+  it("is 0.5 when the student rank equals the predicted closing rank", () => {
+    expect(computeLogProbability(1000, 1000, 0.2)).toBeCloseTo(0.5, 10);
+  });
+
+  it("matches the standard t(4) cdf at one log scale: F(1) = 1/2 + 7 / (2 * 5^1.5)", () => {
+    const s = 0.2;
+    const rank = 1000 / Math.exp(s);
+    expect(computeLogProbability(rank, 1000, s)).toBeCloseTo(
+      0.5 + 7 / (2 * 5 ** 1.5),
+      10,
+    );
+  });
+
+  it("is decreasing in the student rank and bounded in [0, 1]", () => {
+    const ranks = [1, 100, 500, 900, 1000, 1100, 2000, 10000];
+    const ps = ranks.map((r) => computeLogProbability(r, 1000, 0.15));
+    for (let i = 0; i < ps.length - 1; i++) {
+      expect(ps[i]).toBeGreaterThan(ps[i + 1] as number);
+    }
+    for (const p of ps) {
+      expect(p).toBeGreaterThanOrEqual(0);
+      expect(p).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("is finite for a zero or negative scale", () => {
+    expect(Number.isFinite(computeLogProbability(900, 1000, 0))).toBe(true);
+    expect(Number.isFinite(computeLogProbability(900, 1000, -1))).toBe(true);
+  });
+});
+
+describe("headline = admitted by the final round", () => {
+  it("v5 rows: the last active bar equals the final-round chance", () => {
+    const row = makeRow({
+      log_scale: 0.18,
+      predicted_closing_rank: 1000,
+      round1_mean: 850,
+      round2_mean: 920,
+      round3_mean: 960,
+      round4_mean: 985,
+      round5_mean: 1000,
+      round6_mean: null,
+      fill_round: 5,
+    });
+    for (const rank of [600, 900, 1000, 1200, 3000]) {
+      const probs = computeRoundProbs(rank, row);
+      const final = computeFinalProbability(rank, row);
+      expect(probs[4]).toBeCloseTo(final, 4);
+      expect(probs[5]).toBeCloseTo(final, 4);
+      expect(computeHeadlineProbability(probs, row.fill_round)).toBeCloseTo(
+        final,
+        4,
+      );
+    }
+  });
+
+  it("a row with no round means is not 0 % at every rank (CSAB fix)", () => {
+    const row = makeRow({
+      round1_mean: null,
+      round2_mean: null,
+      round3_mean: null,
+      round4_mean: null,
+      round5_mean: null,
+      round6_mean: null,
+      fill_round: 2,
+    });
+    const probs = computeRoundProbs(500, row);
+    expect(probs[0]).toBe(0);
+    expect(probs[1]).toBeGreaterThan(0.9);
+    expect(computeHeadlineProbability(probs, row.fill_round)).toBeCloseTo(
+      computeProbability(500, row.predicted_closing_rank, row.sigma_effective),
+      4,
+    );
+  });
+
+  it("predictPrograms reports the final-round chance as cumulative_probability", () => {
+    // v5 rows: round means are cumulative predictions <= the final, the fill round is the final
+    const row = makeRow({
+      log_scale: 0.2,
+      fill_round: 6,
+      round4_mean: 990,
+      round5_mean: 995,
+      round6_mean: 1000,
+    });
+    const result = predictPrograms({
+      indexRows: [row],
+      studentRank: 1000,
+      seatType: "OPEN",
+      gender: "Gender-Neutral",
+      includeAll: true,
+    });
+    const program = result.programs[0];
+    expect(program?.cumulative_probability).toBeCloseTo(0.5, 4);
+    expect(program?.round_probs[5]).toBeCloseTo(0.5, 4);
+  });
+});
+
+describe("female-only rows: union with the gender-neutral pool", () => {
+  const female = makeRow({
+    gender: "Female-only (including Supernumerary)",
+    log_scale: 0.2,
+    predicted_closing_rank: 1000,
+    union_closing_rank: 1500,
+    union_log_scale: 0.15,
+  });
+
+  it("takes the larger of the two pools' chances", () => {
+    const own = computeLogProbability(1300, 1000, 0.2);
+    const neutral = computeLogProbability(1300, 1500, 0.15);
+    expect(neutral).toBeGreaterThan(own);
+    expect(computeFinalProbability(1300, female)).toBeCloseTo(neutral, 10);
+  });
+
+  it("shows the closing rank at which the union chance is 50 %", () => {
+    expect(effectiveClosingRank(female)).toBe(1500);
+    expect(computeFinalProbability(1500, female)).toBeCloseTo(0.5, 10);
+  });
+
+  it("is ignored for rows without a log scale", () => {
+    const legacy = makeRow({
+      union_closing_rank: 5000,
+      union_log_scale: 0.2,
+    });
+    expect(effectiveClosingRank(legacy)).toBe(legacy.predicted_closing_rank);
+    expect(computeFinalProbability(900, legacy)).toBeCloseTo(
+      computeProbability(900, 1000, 100),
+      10,
+    );
+  });
+});
+
+describe("in-season rows: published rounds are known, rounds to come follow a drift law", () => {
+  // round 2 of 6 published: running max 950 after round 1, 1000 after round 2 (the anchor)
+  const inSeason = makeRow({
+    log_scale: 0.05,
+    predicted_closing_rank: 1040,
+    anchor_round: 2,
+    anchor_closing_rank: 1000,
+    round1_mean: 950,
+    round2_mean: 1000,
+    round3_mean: 1010,
+    round4_mean: 1020,
+    round5_mean: 1030,
+    round6_mean: 1040,
+    fill_round: 6,
+    drift_pi: [null, null, 0.3, 0.4, 0.5, 0.6],
+    drift_scale: [null, null, 0.02, 0.03, 0.04, 0.05],
+    drift_shape: [null, null, 1.5, 1.5, 1.5, 1.6],
+  });
+
+  it("is a Weibull hurdle: 1 at or below the anchor, pi * exp(-(x / scale)^shape) above", () => {
+    expect(computeDriftProbability(900, 1000, 0.6, 0.05, 1.6)).toBe(1);
+    expect(computeDriftProbability(1000, 1000, 0.6, 0.05, 1.6)).toBe(1);
+    const r = 1000 * Math.exp(0.05);
+    expect(computeDriftProbability(r, 1000, 0.6, 0.05, 1.6)).toBeCloseTo(
+      0.6 * Math.exp(-1),
+      10,
+    );
+    expect(computeDriftProbability(1001, 1000, 0, 0.05, 1.6)).toBe(0);
+  });
+
+  it("published rounds are 1 within their running-max cutoff and 0 beyond it", () => {
+    expect(computeRoundProbs(940, inSeason).slice(0, 2)).toEqual([1, 1]);
+    const between = computeRoundProbs(980, inSeason);
+    expect(between[0]).toBe(0);
+    expect(between[1]).toBe(1);
+  });
+
+  it("rounds to come use their own law, capped by the final, and end at the final chance", () => {
+    const rank = 1030;
+    const probs = computeRoundProbs(rank, inSeason);
+    const x = Math.log(rank / 1000);
+    const law = (pi: number, s: number, k: number) =>
+      pi * Math.exp(-((x / s) ** k));
+    expect(probs[2]).toBeCloseTo(law(0.3, 0.02, 1.5), 4);
+    expect(probs[5]).toBeCloseTo(law(0.6, 0.05, 1.6), 4);
+    expect(computeFinalProbability(rank, inSeason)).toBeCloseTo(
+      law(0.6, 0.05, 1.6),
+      10,
+    );
+    for (let i = 0; i < 5; i++) {
+      expect(probs[i]).toBeLessThanOrEqual((probs[i + 1] as number) + 1e-9);
+    }
+  });
+
+  it("a round without its own law uses the final law, and none above the final", () => {
+    const row = {
+      ...inSeason,
+      drift_pi: [null, null, 0.9, null, null, 0.6],
+      drift_scale: [null, null, 0.5, null, null, 0.05],
+      drift_shape: [null, null, 1.5, null, null, 1.6],
+    };
+    const probs = computeRoundProbs(1030, row);
+    const final = computeFinalProbability(1030, row);
+    expect(probs[2]).toBeCloseTo(final, 4);
+    expect(probs[3]).toBeCloseTo(final, 4);
+  });
+
+  it("the headline is the final-round chance, and 1 once a published round admits", () => {
+    for (const rank of [500, 990, 1000, 1030, 1200]) {
+      const probs = computeRoundProbs(rank, inSeason);
+      expect(
+        computeHeadlineProbability(probs, inSeason.fill_round),
+      ).toBeCloseTo(
+        Math.max(computeFinalProbability(rank, inSeason), rank <= 1000 ? 1 : 0),
+        4,
+      );
+    }
+  });
+
+  it("female rows take the larger of their own and the gender-neutral final law", () => {
+    const female = {
+      ...inSeason,
+      gender: "Female-only (including Supernumerary)",
+      union_closing_rank: 1300,
+      union_log_scale: 0.05,
+      union_anchor_closing_rank: 1250,
+      union_drift_pi: 0.5,
+      union_drift_scale: 0.04,
+      union_drift_shape: 1.4,
+    };
+    expect(computeFinalProbability(1200, female)).toBe(1);
+    const neutral = computeDriftProbability(1280, 1250, 0.5, 0.04, 1.4);
+    expect(computeFinalProbability(1280, female)).toBeCloseTo(neutral, 10);
+    expect(computeRoundProbs(1280, female)[5]).toBeCloseTo(neutral, 4);
+  });
+
+  it("rows without drift lists keep the cold log-space path", () => {
+    const cold = makeRow({ log_scale: 0.18, anchor_round: null });
+    expect(computeFinalProbability(1000, cold)).toBeCloseTo(0.5, 10);
   });
 });
 
