@@ -1,8 +1,6 @@
 /**
- * JEE Main college predictor — NIT/IIIT/CFI with HS/OS/special-state quota resolution
- * uses the shared JoSAA index loader; filters to non-IIT rows in JS after load
- * quota filtering happens in JS after loading the shared index; state must be a canonical
- * value from institutes.json — validated at the Zod schema layer before predict() is called
+ * JEE Main college predictor: the NIT/IIIT/CFI rows of the shared JoSAA index, with HS/OS and
+ * special-state quota resolution; the input schema checks the state against the registry
  */
 
 import type { ExamPredictor } from "@ejam/data";
@@ -14,7 +12,10 @@ import {
   loadCanonicalStates,
   predictPrograms,
 } from "@ejam/data/college-predictor";
+// narrow entry: the package root re-exports every module (incl. the browser duckdb reader)
+import { resolveRegistryRoot } from "@ejam/data/data-root";
 import { z } from "zod";
+import { memoizedRows } from "../shared/enriched-rows";
 import {
   finalizePredictionResult,
   resultFromCacheEntry,
@@ -58,10 +59,8 @@ const JeeMainInput = z
   .superRefine(refineQuotaRequiresState);
 type JeeMainInput = z.infer<typeof JeeMainInput>;
 
-// values must match the corresponding state strings in data/reference/engineering/institutes.json
-// exactly — HS/OS/special-state quota matching does string equality on row.state
-// Ladakh has no institutes in the registry today; keep the entry so a future
-// Ladakh institute (e.g. an upcoming NIT/IIIT) is recognised the moment its row is added
+// values must equal the registry's institute state strings: quota matching compares them
+// exactly. LA has no institute yet and stays so a future one matches as soon as it is added
 const SPECIAL_STATE_QUOTAS: Record<string, string> = {
   GO: "Goa",
   JK: "Jammu and Kashmir",
@@ -78,9 +77,7 @@ type RegistryMaps = {
   instituteNirf: Map<string, number | null | undefined>;
 };
 
-// in-memory server cache — keyed by a canonical digest of input + index version
-// sessionStorage is a no-op on the server; this Map persists for the process lifetime
-// predictions are deterministic for a given index version, so no TTL is needed
+// keyed by input + index sha: a prediction is deterministic for one index build
 const _serverCache = new Map<string, ServerCacheEntry>();
 
 let _cachedRegistry: RegistryMaps | null = null;
@@ -90,7 +87,6 @@ async function loadRegistryMaps(): Promise<RegistryMaps> {
 
   const { readFileSync } = await import("node:fs");
   const { resolve } = await import("node:path");
-  const { resolveRegistryRoot } = await import("@ejam/data");
   const registryRoot = resolveRegistryRoot();
   const institutes = JSON.parse(
     readFileSync(
@@ -149,8 +145,29 @@ function resultFromCachedPrograms(
   return resultFromCacheEntry(cached, filters);
 }
 
+type PredictorDeps = Parameters<ExamPredictor["predict"]>[1];
+
+async function preparedRows(deps: PredictorDeps) {
+  const [allRows, registry] = await Promise.all([
+    getPredictorIndexFromDeps(deps),
+    loadRegistryMaps(),
+  ]);
+  // non-IIT rows with registry fields, built once per loaded index (shared loader returns all instypes)
+  const enrichedRows = memoizedRows(allRows, "jee-main", (rows) =>
+    enrichRows(
+      rows.filter((row) => row.instype !== "IIT"),
+      registry,
+    ),
+  );
+  return { enrichedRows, registry };
+}
+
 export const predictor: ExamPredictor<JeeMainInput, CollegePredictionResult> = {
   inputSchema: JeeMainInput,
+
+  async warm(deps) {
+    await preparedRows(deps);
+  },
 
   async predict(input, deps) {
     const cacheInput = { exam_id: deps.examId, ...input };
@@ -163,13 +180,7 @@ export const predictor: ExamPredictor<JeeMainInput, CollegePredictionResult> = {
       return { result: resultFromCachedPrograms(cached, input.filters) };
     }
 
-    const [allRows, registry] = await Promise.all([
-      getPredictorIndexFromDeps(deps),
-      loadRegistryMaps(),
-    ]);
-    // filter to non-IIT rows in JS — shared loader returns all instype values
-    const nonIitRows = allRows.filter((row) => row.instype !== "IIT");
-    const enrichedRows = enrichRows(nonIitRows, registry);
+    const { enrichedRows, registry } = await preparedRows(deps);
     const quotaFiltered = filterByQuota(
       enrichedRows,
       input.state,

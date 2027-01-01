@@ -17,6 +17,10 @@
       "import": "./src/paths.ts",
       "types": "./src/paths.ts"
     },
+    "./data-root": {
+      "import": "./src/data-root.ts",
+      "types": "./src/data-root.ts"
+    },
     "./reader": {
       "import": "./src/reader.ts",
       "types": "./src/reader.ts"
