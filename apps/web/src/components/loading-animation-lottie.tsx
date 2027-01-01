@@ -2,7 +2,7 @@
 
 import Lottie from "lottie-react";
 import { cn } from "@/lib/utils";
-import loadAnimation from "@/public/lottie/load.json";
+import loadAnimation from "@/public/lottie/loading.json";
 
 /**
  * lottie-web is the heaviest client dependency of the predictor route and only shows while a
