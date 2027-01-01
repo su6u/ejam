@@ -45,6 +45,10 @@
       "import": "./src/mht-cet/browser.ts",
       "types": "./src/mht-cet/browser.ts"
     },
+    "./mht-cet/eligibility-rules": {
+      "import": "./src/mht-cet/eligibility-rules.ts",
+      "types": "./src/mht-cet/eligibility-rules.ts"
+    },
     "./semver": {
       "import": "./src/semver.ts",
       "types": "./src/semver.ts"
