@@ -17,6 +17,63 @@ function readErrorMessage(decoder: Decoder, body: unknown): string {
   return decoder.decodePredictionError(body)?.message ?? "Prediction failed";
 }
 
+/**
+ * this tab's recent decoded results: a prediction is a pure function of the input and the
+ * index build, so a repeated input (OPEN -> OBC -> OPEN) skips the network. bounded in size
+ * and age so a new deploy's index is picked up within minutes
+ */
+const RESULT_CACHE_LIMIT = 12;
+const RESULT_CACHE_TTL_MS = 10 * 60_000;
+type CachedResult = {
+  result: PredictorDisplayResult;
+  provenance: PredictionProvenance;
+  at: number;
+};
+const resultCache = new Map<string, CachedResult>();
+
+function cachedResult(key: string): CachedResult | null {
+  const hit = resultCache.get(key);
+  if (!hit) return null;
+  resultCache.delete(key);
+  if (Date.now() - hit.at > RESULT_CACHE_TTL_MS) return null;
+  resultCache.set(key, hit);
+  return hit;
+}
+
+function rememberResult(
+  key: string,
+  result: PredictorDisplayResult,
+  provenance: PredictionProvenance,
+): void {
+  resultCache.delete(key);
+  resultCache.set(key, { result, provenance, at: Date.now() });
+  while (resultCache.size > RESULT_CACHE_LIMIT) {
+    const oldest = resultCache.keys().next().value;
+    if (oldest === undefined) break;
+    resultCache.delete(oldest);
+  }
+}
+
+/** for tests only */
+export function _resetJeeResultCache(): void {
+  resultCache.clear();
+  warmedExams.clear();
+}
+
+/**
+ * exams already asked to warm up in this page load: a fresh server instance loads the index
+ * on its first request, so the page triggers that while the student is still typing a rank
+ */
+const warmedExams = new Set<string>();
+
+function warmPredictor(examId: string): void {
+  if (warmedExams.has(examId) || typeof fetch !== "function") return;
+  warmedExams.add(examId);
+  void Promise.resolve()
+    .then(() => fetch(`/api/predict/${examId}?warm=1`, { method: "POST" }))
+    .catch(() => {});
+}
+
 function inputKey(options: PredictorQueryOptions): string {
   return JSON.stringify([
     options.predictorExamId,
@@ -70,6 +127,10 @@ export function useJeePredictorQuery(
   );
 
   useEffect(() => {
+    if (enabled) warmPredictor(options.predictorExamId);
+  }, [enabled, options.predictorExamId]);
+
+  useEffect(() => {
     if (enabled) return preloadPredictionDecoderWhenIdle();
   }, [enabled]);
 
@@ -90,6 +151,18 @@ export function useJeePredictorQuery(
       const generation = ++generationRef.current;
       const isCurrent = () => generation === generationRef.current;
       controllerRef.current?.abort();
+      const cached = cachedResult(requestKey);
+      if (cached) {
+        // settled like a network answer (callers still reset filters as for a new result)
+        controllerRef.current = null;
+        inFlightKeyRef.current = null;
+        settledKeyRef.current = requestKey;
+        setError(null);
+        setData(cached.result);
+        setProvenance(cached.provenance);
+        setIsLoading(false);
+        return false;
+      }
       const controller = new AbortController();
       controllerRef.current = controller;
       inFlightKeyRef.current = requestKey;
@@ -141,6 +214,7 @@ export function useJeePredictorQuery(
           return false;
         }
         settledKeyRef.current = requestKey;
+        rememberResult(requestKey, decoded.result, decoded.provenance);
         setData(decoded.result);
         setProvenance(decoded.provenance);
         return false;
