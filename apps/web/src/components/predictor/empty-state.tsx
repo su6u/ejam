@@ -2,7 +2,6 @@
 
 import type { PredictionProvenance } from "@ejam/data";
 import type { CollegePredictionResult } from "@ejam/data/college-predictor";
-import { formatInteger } from "@/components/formatter";
 import { LoadingAnimation } from "@/components/loading-animation";
 import { DataVersionFooter } from "@/components/predictor/data-version-footer";
 import { LoopIllustration } from "@/components/predictor/loop-illustration";
@@ -16,6 +15,7 @@ import {
   EmptyMedia,
 } from "@/components/ui/empty";
 import type { ExamType } from "@/hooks/use-predictor-state";
+import { formatInteger } from "@/lib/format";
 import { deferAfterPress } from "@/lib/pressable";
 import {
   type LoopIllustrationSource,

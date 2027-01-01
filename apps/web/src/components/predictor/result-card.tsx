@@ -1,10 +1,10 @@
 "use client";
 
 import { memo } from "react";
-import { formatInteger } from "@/components/formatter";
 import { BandBadge } from "@/components/predictor/band-badge";
 import { InstituteTypeBadge } from "@/components/predictor/institute-type-badge";
 import { RoundProbabilityBars } from "@/components/predictor/round-probability-bars";
+import { formatInteger } from "@/lib/format";
 import type { PredictorDisplayProgram } from "@/lib/predictor-adapters";
 import { cn } from "@/lib/utils";
 

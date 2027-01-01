@@ -8,7 +8,6 @@
 import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { DashboardCard } from "@/components/dashboard-card";
-import { formatInteger } from "@/components/formatter";
 import { Button } from "@/components/ui/button";
 import {
   CardContent,
@@ -24,6 +23,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { formatInteger } from "@/lib/format";
 import type { PredictorDisplayProgram } from "@/lib/predictor-adapters";
 import { cn } from "@/lib/utils";
 import { BandBadge } from "./band-badge";

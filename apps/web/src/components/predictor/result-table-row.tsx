@@ -2,12 +2,12 @@
 
 import { ChevronRight } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, memo } from "react";
-import { formatInteger } from "@/components/formatter";
 import { BandBadge } from "@/components/predictor/band-badge";
 import { InstituteTypeBadge } from "@/components/predictor/institute-type-badge";
 import { programKey } from "@/components/predictor/program-key";
 import { RoundProbabilityBars } from "@/components/predictor/round-probability-bars";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { formatInteger } from "@/lib/format";
 import type { PredictorDisplayProgram } from "@/lib/predictor-adapters";
 import { cn } from "@/lib/utils";
 
