@@ -11,7 +11,7 @@ import { collegePredictorIdentity } from "@/lib/identity";
 const description = "doesn't matter yaar";
 
 const ogImage = {
-  url: "/media/cp-og.png",
+  url: "/media/og-college-predictor.png",
   width: 1200,
   height: 625,
   alt: "College Predictor",

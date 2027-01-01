@@ -9,7 +9,7 @@ export const HOME_TOOL_CARDS: ToolCardItem[] = [
     name: "College Predictor",
     breadcrumb: "engineering / tools",
     href: "/college-predictor",
-    img: "/media/predict-card.webp",
+    img: "/media/college-predictor-card.webp",
     imgClassName: "scale-[0.91]",
     mobileImgClassName: "scale-[0.91]",
     cardClassName:
@@ -22,7 +22,7 @@ export const HOME_TOOL_CARDS: ToolCardItem[] = [
   {
     name: "Scholarship Finder",
     breadcrumb: "generic / tools",
-    img: "/media/hat.webp",
+    img: "/media/scholarship-finder-card.webp",
     imgClassName:
       "translate-x-1.5 -translate-y-1.5 sm:translate-x-2 sm:-translate-y-2",
     cardClassName:
